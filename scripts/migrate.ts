@@ -49,7 +49,10 @@ async function main() {
   const db = drizzle(client);
 
   try {
-    await migrate(db, { migrationsFolder: "./drizzle" });
+    // Use absolute path matching drizzle.config.ts "out" directory
+    const migrationsFolder = resolve(process.cwd(), "drizzle");
+    console.log(`📁 Using migrations folder: ${migrationsFolder}`);
+    await migrate(db, { migrationsFolder });
     console.log("✅ Migrations completed successfully!");
   } catch (error: any) {
     // Check if error is due to table already existing
