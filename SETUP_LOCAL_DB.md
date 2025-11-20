@@ -87,14 +87,37 @@ Test your connection:
 psql postgresql://postgres:postgres@localhost:5432/customer_ratings
 ```
 
-## Push Schema to Database
+## Initialize Database
 
-Once connected, push the Drizzle schema:
+Once connected, run migrations to create the database schema:
+
+```bash
+npm run db:migrate
+```
+
+This will create all the tables (locations, devices, ratings, users, etc.) in your database.
+
+## Seed Development Data
+
+To populate your database with test data for development:
+
+```bash
+npm run db:seed
+```
+
+This creates sample locations, devices, ratings, and an admin user for testing.
+
+### Alternative: Quick Prototyping
+
+For rapid development without generating migration files, you can use:
+
 ```bash
 npm run db:push
 ```
 
-This will create all the tables (locations, devices, ratings) in your database.
+⚠️ **Note:** This bypasses migration history and should only be used for local prototyping.
+
+For more details on the database workflow, see [DATABASE_WORKFLOW.md](./DATABASE_WORKFLOW.md).
 
 ## Troubleshooting
 

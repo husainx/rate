@@ -37,9 +37,18 @@ A multi-location customer rating system built with Next.js 16, Drizzle ORM, and 
    - `NEXTAUTH_URL`: Your app URL (e.g., `http://localhost:3000`)
 
 3. **Set up the database:**
+
+   Run migrations to create the database schema:
    ```bash
-   npm run db:push
+   npm run db:migrate
    ```
+
+   Seed with development data (optional):
+   ```bash
+   npm run db:seed
+   ```
+
+   See [SETUP_LOCAL_DB.md](./SETUP_LOCAL_DB.md) for detailed database setup instructions.
 
 4. **Run the development server:**
    ```bash
@@ -91,16 +100,38 @@ src/
 
 ## Development
 
-- Generate migrations: `npm run db:generate`
-- Push schema changes: `npm run db:push`
-- Open Drizzle Studio: `npm run db:studio`
+### Database Commands
+
+- **Generate migrations**: `npm run db:generate` - Create migration files from schema changes
+- **Run migrations**: `npm run db:migrate` - Apply pending migrations
+- **Seed data**: `npm run db:seed` - Populate database with test data
+- **Database studio**: `npm run db:studio` - Visual database browser
+- **Quick prototyping**: `npm run db:push` - Push schema directly (dev only)
+
+For comprehensive database workflow documentation, see [DATABASE_WORKFLOW.md](./DATABASE_WORKFLOW.md).
 
 ## Deployment
 
-1. Set environment variables in your hosting platform
-2. Run `npm run db:push` to apply schema changes
-3. Build: `npm run build`
-4. Start: `npm start`
+### Production Deployment
+
+1. **Set environment variables** in your hosting platform:
+   - `DATABASE_URL`
+   - `AUTH_SECRET`
+   - `NEXTAUTH_URL`
+
+2. **Push your code** with migrations:
+   ```bash
+   git push origin main
+   ```
+
+3. **Migrations run automatically** via the `postbuild` hook during deployment
+
+4. **Seed production data** (first deploy only):
+   ```bash
+   npm run db:seed:prod
+   ```
+
+For Vercel-specific deployment instructions, see [VERCEL_DEPLOYMENT.md](./VERCEL_DEPLOYMENT.md).
 
 ## Authentication
 

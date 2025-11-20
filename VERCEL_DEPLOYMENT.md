@@ -34,7 +34,7 @@ The project is configured to automatically run migrations after the build comple
 The `postbuild` script in `package.json` will automatically run migrations after each build:
 
 ```json
-"postbuild": "npm run db:migrate"
+"postbuild": "npm run db:migrate:prod"
 ```
 
 This means:
@@ -66,13 +66,13 @@ After your first deployment:
 
 2. Run the production seed script:
    ```bash
-   npm run db:seed:production
+   npm run db:seed:prod
    ```
 
    This script will:
    - Check if the database is already seeded
    - Only seed if tables are empty
-   - Create admin user, location types, locations, devices, and sample ratings
+   - Create admin user, location types, locations, and devices (minimal data)
 
 ### Option 2: Seed via API Endpoint (For Re-seeding)
 
@@ -145,7 +145,9 @@ If migrations fail:
 1. Make schema changes in `src/lib/db/schema.ts`
 2. Generate migration: `npm run db:generate`
 3. Review the generated migration in `drizzle/` folder
-4. Apply locally: `npm run db:push` (or `npm run db:migrate`)
+4. Apply locally: `npm run db:migrate`
+
+For detailed database workflow, see [DATABASE_WORKFLOW.md](./DATABASE_WORKFLOW.md).
 
 ### Production Deployment
 

@@ -1,34 +1,17 @@
-// Load environment variables FIRST, before any other imports
+/**
+ * Development seed script
+ * Seeds the database with test data for development purposes
+ * Can be run multiple times safely with conflict handling
+ */
 import { config } from "dotenv";
-import { resolve } from "path";
-import { existsSync } from "fs";
-
-// Load .env.local file explicitly, fallback to .env
-const envLocalPath = resolve(process.cwd(), ".env.local");
-const envPath = resolve(process.cwd(), ".env");
-
-if (existsSync(envLocalPath)) {
-  config({ path: envLocalPath });
-} else if (existsSync(envPath)) {
-  config({ path: envPath });
-} else {
-  // Try default dotenv behavior
-  config();
-}
-
-// Now import modules that depend on process.env
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../src/lib/db/schema";
 import { eq, isNull, isNotNull } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
-// Create database connection after env vars are loaded
-const client = postgres(process.env.DATABASE_URL!, { prepare: false });
-const db = drizzle(client, {
-  schema,
-  logger: process.env.NODE_ENV === "development",
-});
+// Load environment variables
+config({ path: [".env.local", ".env"] });
 
 // Helper function to generate random pairing code
 function generatePairingCode(): string {
@@ -41,7 +24,17 @@ function generatePin(): string {
 }
 
 async function main() {
+  if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL environment variable is not set");
+  }
+
+  // Create database connection
+  const client = postgres(process.env.DATABASE_URL, { prepare: false });
+  const db = drizzle(client, { schema });
+
   try {
+    console.log("🌱 Starting database seeding...");
+
     // Hash the password for the admin user
     const hashedPassword = await bcrypt.hash("admin@123", 10);
 
@@ -267,6 +260,15 @@ async function main() {
     console.log(`✓ Seeded ${ratings.length} ratings across the past 3 months`);
 
     console.log("\n✅ Database seeding completed successfully!");
+  } catch (error) {
+    console.error("Error seeding database:", error);
+
+    if (error instanceof Error && (error.message?.includes("does not exist") || error.message?.includes("relation"))) {
+      console.error("\n❌ Database tables don't exist yet!");
+      console.error("Please run migrations first: npm run db:migrate\n");
+    }
+
+    throw error;
   } finally {
     // Close the database connection
     await client.end();
@@ -274,13 +276,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error("Error seeding database:", error);
-
-  if (error.message?.includes("does not exist") || error.message?.includes("relation")) {
-    console.error("\n❌ Database tables don't exist yet!");
-    console.error("Please run: npm run db:push");
-    console.error("This will create all tables from your schema.\n");
-  }
-
+  console.error("Fatal error during seeding:", error);
   process.exit(1);
 });
