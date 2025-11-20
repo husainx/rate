@@ -1,0 +1,428 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { AdminLayout } from "@/components/layout/admin-layout";
+import { PageHeader } from "@/components/layout/page-header";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { type DateRange } from "react-day-picker";
+
+interface Rating {
+  id: number;
+  score: number;
+  comment: string | null;
+  customerName: string | null;
+  contact: string | null;
+  createdAt: string;
+  device?: {
+    label: string;
+  };
+  location?: {
+    name: string;
+  };
+}
+
+type FilterPreset =
+  | "all"
+  | "today"
+  | "thisWeek"
+  | "thisMonth"
+  | "lastWeek"
+  | "lastMonth"
+  | "custom";
+
+interface PaginationInfo {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export default function RatingsPage() {
+  const [ratings, setRatings] = useState<Rating[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filterPreset, setFilterPreset] = useState<FilterPreset>("all");
+  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<PaginationInfo>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 0,
+  });
+
+  useEffect(() => {
+    setPage(1); // Reset to first page when filters change
+  }, [filterPreset, dateRange]);
+
+  useEffect(() => {
+    fetchRatings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterPreset, dateRange, page]);
+
+  const getDateRange = (
+    preset: FilterPreset
+  ): { start: string; end: string } | null => {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    switch (preset) {
+      case "today":
+        return {
+          start: today.toISOString().split("T")[0],
+          end: today.toISOString().split("T")[0],
+        };
+      case "thisWeek": {
+        const dayOfWeek = today.getDay();
+        const start = new Date(today);
+        start.setDate(today.getDate() - dayOfWeek);
+        return {
+          start: start.toISOString().split("T")[0],
+          end: today.toISOString().split("T")[0],
+        };
+      }
+      case "thisMonth": {
+        const start = new Date(today.getFullYear(), today.getMonth(), 1);
+        return {
+          start: start.toISOString().split("T")[0],
+          end: today.toISOString().split("T")[0],
+        };
+      }
+      case "lastWeek": {
+        const dayOfWeek = today.getDay();
+        const weekStart = new Date(today);
+        weekStart.setDate(today.getDate() - dayOfWeek - 7);
+        const weekEnd = new Date(today);
+        weekEnd.setDate(today.getDate() - dayOfWeek - 1);
+        return {
+          start: weekStart.toISOString().split("T")[0],
+          end: weekEnd.toISOString().split("T")[0],
+        };
+      }
+      case "lastMonth": {
+        const start = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+        const end = new Date(today.getFullYear(), today.getMonth(), 0);
+        return {
+          start: start.toISOString().split("T")[0],
+          end: end.toISOString().split("T")[0],
+        };
+      }
+      case "custom":
+        if (dateRange?.from && dateRange?.to) {
+          return {
+            start: dateRange.from.toISOString().split("T")[0],
+            end: dateRange.to.toISOString().split("T")[0],
+          };
+        }
+        return null;
+      default:
+        return null;
+    }
+  };
+
+  const fetchRatings = async () => {
+    setLoading(true);
+    try {
+      const dateRange =
+        filterPreset !== "all" ? getDateRange(filterPreset) : null;
+      const params = new URLSearchParams();
+
+      // Only add date filters if we have a valid date range
+      if (dateRange) {
+        params.append("startDate", dateRange.start);
+        params.append("endDate", dateRange.end);
+      }
+
+      // Add pagination params
+      params.append("page", page.toString());
+      params.append("limit", "20");
+
+      const res = await fetch(`/api/ratings?${params.toString()}`);
+      const response = await res.json();
+
+      if (response.data && response.pagination) {
+        setRatings(response.data);
+        setPagination(response.pagination);
+      } else {
+        // Fallback for old API format
+        setRatings(response);
+        setPagination({
+          page: 1,
+          limit: 20,
+          total: response.length,
+          totalPages: 1,
+        });
+      }
+    } catch (error) {
+      console.error("Failed to fetch ratings:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePresetChange = (preset: FilterPreset) => {
+    setFilterPreset(preset);
+    if (preset !== "custom") {
+      setDateRange(undefined);
+    }
+  };
+
+  return (
+    <AdminLayout>
+      <PageHeader
+        title="Ratings"
+        backHref="/admin/dashboard"
+        backLabel="Dashboard"
+      />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle>Filter Ratings</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div>
+                <Label className="mb-2 block">Quick Filters</Label>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant={filterPreset === "all" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => handlePresetChange("all")}
+                  >
+                    All Time
+                  </Button>
+                  <Button
+                    variant={filterPreset === "today" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => handlePresetChange("today")}
+                  >
+                    Today
+                  </Button>
+                  <Button
+                    variant={
+                      filterPreset === "thisWeek" ? "default" : "outline"
+                    }
+                    size="sm"
+                    onClick={() => handlePresetChange("thisWeek")}
+                  >
+                    This Week
+                  </Button>
+                  <Button
+                    variant={
+                      filterPreset === "thisMonth" ? "default" : "outline"
+                    }
+                    size="sm"
+                    onClick={() => handlePresetChange("thisMonth")}
+                  >
+                    This Month
+                  </Button>
+                  <Button
+                    variant={
+                      filterPreset === "lastWeek" ? "default" : "outline"
+                    }
+                    size="sm"
+                    onClick={() => handlePresetChange("lastWeek")}
+                  >
+                    Last Week
+                  </Button>
+                  <Button
+                    variant={
+                      filterPreset === "lastMonth" ? "default" : "outline"
+                    }
+                    size="sm"
+                    onClick={() => handlePresetChange("lastMonth")}
+                  >
+                    Last Month
+                  </Button>
+                  <Button
+                    variant={filterPreset === "custom" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => handlePresetChange("custom")}
+                  >
+                    Custom Range
+                  </Button>
+                </div>
+              </div>
+              {filterPreset === "custom" && (
+                <>
+                  <Separator />
+                  <div className="space-y-2">
+                    <Label>Date Range</Label>
+                    <DateRangePicker
+                      dateRange={dateRange}
+                      onSelect={setDateRange}
+                      placeholder="Select date range"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>All Ratings</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <div className="space-y-4">
+                {[...Array(5)].map((_, i) => (
+                  <Skeleton key={i} className="h-16 w-full" />
+                ))}
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Score</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Comment</TableHead>
+                    <TableHead>Device</TableHead>
+                    <TableHead>Location</TableHead>
+                    <TableHead>Date</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {ratings.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={6}
+                        className="text-center text-muted-foreground"
+                      >
+                        No ratings found
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    ratings.map((rating) => (
+                      <TableRow key={rating.id}>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <span className="text-2xl">
+                              {rating.score === 5
+                                ? "😊"
+                                : rating.score === 4
+                                ? "🙂"
+                                : rating.score === 3
+                                ? "😐"
+                                : rating.score === 2
+                                ? "😕"
+                                : "😢"}
+                            </span>
+                            <span className="font-semibold">
+                              {rating.score}/5
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <div className="font-medium">
+                              {rating.customerName || "Anonymous"}
+                            </div>
+                            {rating.contact && (
+                              <div className="text-xs text-muted-foreground">
+                                {rating.contact}
+                              </div>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="max-w-xs">
+                          <div className="truncate">
+                            {rating.comment || (
+                              <span className="text-muted-foreground">-</span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {rating.device?.label || "Unknown"}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {rating.location?.name || "Unknown"}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {new Date(rating.createdAt).toLocaleString()}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            )}
+            {!loading && pagination.totalPages > 1 && (
+              <div className="flex items-center justify-between mt-4">
+                <div className="text-sm text-muted-foreground">
+                  Showing{" "}
+                  {ratings.length > 0 ? (page - 1) * pagination.limit + 1 : 0}{" "}
+                  to {Math.min(page * pagination.limit, pagination.total)} of{" "}
+                  {pagination.total} ratings
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    Previous
+                  </Button>
+                  <div className="flex items-center gap-1">
+                    {Array.from(
+                      { length: Math.min(5, pagination.totalPages) },
+                      (_, i) => {
+                        let pageNum: number;
+                        if (pagination.totalPages <= 5) {
+                          pageNum = i + 1;
+                        } else if (page <= 3) {
+                          pageNum = i + 1;
+                        } else if (page >= pagination.totalPages - 2) {
+                          pageNum = pagination.totalPages - 4 + i;
+                        } else {
+                          pageNum = page - 2 + i;
+                        }
+                        return (
+                          <Button
+                            key={pageNum}
+                            variant={page === pageNum ? "default" : "outline"}
+                            size="sm"
+                            onClick={() => setPage(pageNum)}
+                            className="w-10"
+                          >
+                            {pageNum}
+                          </Button>
+                        );
+                      }
+                    )}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setPage((p) => Math.min(pagination.totalPages, p + 1))
+                    }
+                    disabled={page === pagination.totalPages}
+                  >
+                    Next
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </AdminLayout>
+  );
+}
