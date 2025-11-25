@@ -1,0 +1,342 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { vendors, users, userVendors } from "@/lib/db/schema";
+import { auth } from "@/lib/auth";
+import { z } from "zod";
+import { eq, and } from "drizzle-orm";
+import bcrypt from "bcryptjs";
+
+const createVendorSchema = z.object({
+  name: z.string().min(1).max(120),
+  slug: z.string().min(1).max(120).regex(/^[a-z0-9-]+$/, "Slug must contain only lowercase letters, numbers, and hyphens"),
+  maxLocations: z.number().int().positive().nullable().optional(),
+  maxDevices: z.number().int().positive().nullable().optional(),
+  userOption: z.enum(["new", "existing"]).optional().default("new"),
+  existingUserId: z.number().int().positive().optional(),
+});
+
+const updateVendorSchema = z.object({
+  id: z.number(),
+  name: z.string().min(1).max(120).optional(),
+  slug: z.string().min(1).max(120).regex(/^[a-z0-9-]+$/, "Slug must contain only lowercase letters, numbers, and hyphens").optional(),
+  maxLocations: z.number().int().positive().nullable().optional(),
+  maxDevices: z.number().int().positive().nullable().optional(),
+  vendorAdminUserId: z.number().int().positive().optional(),
+});
+
+// GET - List all vendors (super admin only, or own vendor for regular admins)
+export async function GET() {
+  const session = await auth();
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // Super admins can see all vendors
+  if (session.user.role === "super_admin") {
+    const allVendors = await db.query.vendors.findMany({
+      orderBy: (vendors, { asc }) => [asc(vendors.name)],
+      with: {
+        userVendors: {
+          with: {
+            user: true,
+          },
+        },
+      },
+    });
+
+    // Transform to include vendor admin info
+    const vendorsWithAdmin = allVendors.map((vendor) => {
+      // Find vendor_admin users for this vendor
+      const vendorAdmins = (vendor.userVendors || [])
+        .filter((uv: any) => uv.user?.role === "vendor_admin")
+        .map((uv: any) => uv.user)
+        .filter(Boolean) || [];
+
+      // Get primary vendor admin (user with vendorId matching this vendor)
+      const primaryAdmin = vendorAdmins.find((u: any) => u?.vendorId === vendor.id) || vendorAdmins[0];
+
+      return {
+        ...vendor,
+        vendorAdmin: primaryAdmin ? {
+          id: primaryAdmin.id,
+          name: primaryAdmin.name,
+          email: primaryAdmin.email,
+        } : null,
+      };
+    });
+
+    return NextResponse.json(vendorsWithAdmin);
+  }
+
+  // For vendor_admin and user roles, get vendors from userVendors junction table
+  if (session.user.role === "vendor_admin" || session.user.role === "user") {
+    const userId = session.user.id ? parseInt(session.user.id) : null;
+    if (!userId || isNaN(userId)) {
+      console.error("[Vendors API] Invalid user ID:", session.user.id);
+      return NextResponse.json({ error: "Invalid user ID" }, { status: 400 });
+    }
+
+    const userVendorAssociations = await db.query.userVendors.findMany({
+      where: eq(userVendors.userId, userId),
+      with: {
+        vendor: true,
+      },
+    });
+
+    let vendorList = userVendorAssociations
+      .map((uv: any) => uv.vendor)
+      .filter(Boolean)
+      .sort((a: any, b: any) => a.name.localeCompare(b.name));
+
+    console.log("[Vendors API] User vendor associations:", {
+      userId,
+      associationsCount: userVendorAssociations.length,
+      vendorListCount: vendorList.length,
+      userVendorId: session.user.vendorId,
+    });
+
+    // If user has a vendorId but no entries in userVendors, include that vendor too
+    if (session.user.vendorId) {
+      const vendorId = parseInt(session.user.vendorId);
+      try {
+        const vendorFromId = await db.query.vendors.findFirst({
+          where: eq(vendors.id, vendorId),
+        });
+
+        console.log("[Vendors API] Vendor from ID:", {
+          vendorId,
+          found: !!vendorFromId,
+          vendor: vendorFromId ? { id: vendorFromId.id, name: vendorFromId.name } : null,
+        });
+
+        // Only add if not already in the list
+        if (vendorFromId && !vendorList.find((v: any) => v.id === vendorFromId.id)) {
+          vendorList.push(vendorFromId);
+          vendorList.sort((a: any, b: any) => a.name.localeCompare(b.name));
+        }
+      } catch (error) {
+        console.error("[Vendors API] Error fetching vendor by ID:", error);
+      }
+    }
+
+    console.log("[Vendors API] Final vendor list:", vendorList.map((v: any) => ({ id: v.id, name: v.name })));
+    return NextResponse.json(vendorList);
+  }
+
+  // Regular admins can only see their own vendor
+  if (session.user.vendorId) {
+    const vendor = await db.query.vendors.findFirst({
+      where: eq(vendors.id, parseInt(session.user.vendorId)),
+    });
+    return NextResponse.json(vendor ? [vendor] : []);
+  }
+
+  return NextResponse.json([]);
+}
+
+// POST - Create vendor (super admin only)
+export async function POST(req: Request) {
+  const session = await auth();
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (session.user.role !== "super_admin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const parsed = createVendorSchema.safeParse(await req.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid payload", details: parsed.error.errors }, { status: 422 });
+  }
+
+  try {
+    const [vendor] = await db.insert(vendors).values({
+      name: parsed.data.name,
+      slug: parsed.data.slug,
+      maxLocations: parsed.data.maxLocations ?? null,
+      maxDevices: parsed.data.maxDevices ?? null,
+    }).returning();
+
+    let vendorAdmin;
+    let adminUserResponse = null;
+
+    if (parsed.data.userOption === "existing" && parsed.data.existingUserId) {
+      // Associate existing user with vendor
+      const existingUser = await db.query.users.findFirst({
+        where: eq(users.id, parsed.data.existingUserId),
+      });
+
+      if (!existingUser) {
+        return NextResponse.json({ error: "User not found" }, { status: 404 });
+      }
+
+      // Check if user is already associated with this vendor
+      const existingAssociation = await db.query.userVendors.findFirst({
+        where: and(
+          eq(userVendors.userId, parsed.data.existingUserId),
+          eq(userVendors.vendorId, vendor.id)
+        ),
+      });
+
+      if (!existingAssociation) {
+        // Create association in junction table
+        await db.insert(userVendors).values({
+          userId: parsed.data.existingUserId,
+          vendorId: vendor.id,
+        });
+
+        // Update user's primary vendorId if not set
+        if (!existingUser.vendorId) {
+          await db
+            .update(users)
+            .set({ vendorId: vendor.id })
+            .where(eq(users.id, parsed.data.existingUserId));
+        }
+      }
+
+      vendorAdmin = existingUser;
+      adminUserResponse = {
+        name: vendorAdmin.name,
+        email: vendorAdmin.email,
+        role: vendorAdmin.role,
+        existingUser: true,
+      };
+    } else {
+      // Create new vendor admin user
+      const adminEmail = `admin@${parsed.data.slug}.com`;
+      const defaultPassword = `${parsed.data.slug}@admin123`;
+      const hashedPassword = await bcrypt.hash(defaultPassword, 10);
+
+      // Create vendor admin user
+      [vendorAdmin] = await db.insert(users).values({
+        email: adminEmail,
+        password: hashedPassword,
+        name: `${parsed.data.name} Admin`,
+        role: "vendor_admin",
+        vendorId: vendor.id,
+      }).returning();
+
+      // Also add to junction table
+      await db.insert(userVendors).values({
+        userId: vendorAdmin.id,
+        vendorId: vendor.id,
+      });
+
+      adminUserResponse = {
+        name: vendorAdmin.name,
+        email: vendorAdmin.email,
+        password: defaultPassword,
+        role: vendorAdmin.role,
+        existingUser: false,
+      };
+    }
+
+    return NextResponse.json({
+      vendor,
+      adminUser: adminUserResponse,
+    });
+  } catch (error: any) {
+    if (error.code === "23505") { // Unique constraint violation
+      return NextResponse.json({ error: "Vendor with this slug already exists" }, { status: 409 });
+    }
+    return NextResponse.json({ error: "Failed to create vendor" }, { status: 500 });
+  }
+}
+
+// PUT - Update vendor (super admin only)
+export async function PUT(req: Request) {
+  const session = await auth();
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (session.user.role !== "super_admin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const parsed = updateVendorSchema.safeParse(await req.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid payload", details: parsed.error.errors }, { status: 422 });
+  }
+
+  const { id, vendorAdminUserId, ...updates } = parsed.data;
+
+  try {
+    const [updated] = await db
+      .update(vendors)
+      .set(updates)
+      .where(eq(vendors.id, id))
+      .returning();
+
+    if (!updated) {
+      return NextResponse.json({ error: "Vendor not found" }, { status: 404 });
+    }
+
+    // Handle vendor admin change if provided
+    if (vendorAdminUserId !== undefined) {
+      // Get current vendor admin users
+      const currentAdmins = await db.query.userVendors.findMany({
+        where: and(
+          eq(userVendors.vendorId, id),
+        ),
+        with: {
+          user: true,
+        },
+      });
+
+      // Find vendor_admin users for this vendor
+      const vendorAdminAssociations = currentAdmins.filter(
+        (uv: any) => uv.user?.role === "vendor_admin"
+      );
+
+      // If a new admin is selected
+      if (vendorAdminUserId) {
+        const newAdmin = await db.query.users.findFirst({
+          where: eq(users.id, vendorAdminUserId),
+        });
+
+        if (!newAdmin) {
+          return NextResponse.json({ error: "User not found" }, { status: 404 });
+        }
+
+        // Check if user is already associated with this vendor
+        const existingAssociation = await db.query.userVendors.findFirst({
+          where: and(
+            eq(userVendors.userId, vendorAdminUserId),
+            eq(userVendors.vendorId, id)
+          ),
+        });
+
+        if (!existingAssociation) {
+          // Create association in junction table
+          await db.insert(userVendors).values({
+            userId: vendorAdminUserId,
+            vendorId: id,
+          });
+        }
+
+        // Update user's role to vendor_admin if needed
+        if (newAdmin.role !== "vendor_admin") {
+          await db
+            .update(users)
+            .set({ role: "vendor_admin" })
+            .where(eq(users.id, vendorAdminUserId));
+        }
+
+        // Update user's primary vendorId
+        await db
+          .update(users)
+          .set({ vendorId: id })
+          .where(eq(users.id, vendorAdminUserId));
+      }
+    }
+
+    return NextResponse.json(updated);
+  } catch (error: any) {
+    if (error.code === "23505") { // Unique constraint violation
+      return NextResponse.json({ error: "Vendor with this slug already exists" }, { status: 409 });
+    }
+    return NextResponse.json({ error: "Failed to update vendor" }, { status: 500 });
+  }
+}

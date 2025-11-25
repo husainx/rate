@@ -1,0 +1,58 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { devices, locations } from "@/lib/db/schema";
+import { auth } from "@/lib/auth";
+import { eq, inArray } from "drizzle-orm";
+
+// GET - List all devices (super admin only), optionally filtered by vendor
+export async function GET(req: Request) {
+  const session = await auth();
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (session.user.role !== "super_admin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const vendorId = searchParams.get("vendorId");
+
+  let allDevices;
+
+  if (vendorId) {
+    // Get all locations for this vendor first
+    const vendorLocations = await db.query.locations.findMany({
+      where: eq(locations.vendorId, parseInt(vendorId)),
+    });
+    const locationIds = vendorLocations.map((loc) => loc.id);
+
+    if (locationIds.length === 0) {
+      return NextResponse.json([]);
+    }
+
+    // Get devices for vendor locations
+    allDevices = await db.query.devices.findMany({
+      where: inArray(devices.locationId, locationIds),
+      with: {
+        location: {
+          with: {
+            vendor: true,
+          },
+        },
+      },
+    });
+  } else {
+    allDevices = await db.query.devices.findMany({
+      with: {
+        location: {
+          with: {
+            vendor: true,
+          },
+        },
+      },
+    });
+  }
+
+  return NextResponse.json(allDevices);
+}

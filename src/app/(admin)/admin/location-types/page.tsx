@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useSession } from "next-auth/react";
 import { AdminLayout } from "@/components/layout/admin-layout";
 import { PageHeader } from "@/components/layout/page-header";
+import { useVendor } from "@/components/providers/vendor-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,6 +35,8 @@ interface LocationType {
 }
 
 export default function LocationTypesPage() {
+  const { data: session } = useSession();
+  const { selectedVendor } = useVendor();
   const [types, setTypes] = useState<LocationType[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -41,22 +45,67 @@ export default function LocationTypesPage() {
   const [error, setError] = useState("");
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [creating, setCreating] = useState(false);
+  const lastFetchedVendorRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    fetchTypes();
-  }, []);
+  const fetchTypes = useCallback(async () => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
 
-  const fetchTypes = async () => {
+    if (!sessionVendorId) {
+      setTypes([]);
+      setLoading(false);
+      return;
+    }
+
     try {
+      setLoading(true);
       const res = await fetch("/api/location-types");
       const data = await res.json();
       setTypes(data);
     } catch (error) {
       console.error("Failed to fetch location types:", error);
+      setTypes([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [session?.user?.selectedVendorId]);
+
+  // Clear data immediately when client-side vendor changes (for UX)
+  useEffect(() => {
+    if (selectedVendor?.id) {
+      const sessionVendorId = session?.user?.selectedVendorId
+        ? parseInt(session.user.selectedVendorId)
+        : null;
+
+      // If client vendor doesn't match session vendor yet, we're in transition
+      if (sessionVendorId !== selectedVendor.id) {
+        setTypes([]);
+        setLoading(true);
+      }
+    }
+  }, [selectedVendor?.id, session?.user?.selectedVendorId]);
+
+  // Fetch data when session's selectedVendorId changes (after sync is complete)
+  useEffect(() => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
+
+    if (!sessionVendorId) {
+      // No vendor in session, clear everything
+      lastFetchedVendorRef.current = null;
+      setTypes([]);
+      setLoading(false);
+      return;
+    }
+
+    // Only fetch if the session vendor changed
+    if (sessionVendorId !== lastFetchedVendorRef.current) {
+      lastFetchedVendorRef.current = sessionVendorId;
+      fetchTypes();
+    }
+  }, [session?.user?.selectedVendorId, fetchTypes]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,15 +120,29 @@ export default function LocationTypesPage() {
       });
 
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Failed to create location type");
+        let errorMessage = "Failed to create location type";
+        try {
+          const contentType = res.headers.get("content-type");
+          if (contentType && contentType.includes("application/json")) {
+            const data = await res.json();
+            errorMessage = data.error || errorMessage;
+          } else {
+            const text = await res.text();
+            errorMessage = text || errorMessage;
+          }
+        } catch (parseError) {
+          // If parsing fails, use the status text
+          errorMessage = res.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
       }
 
+      const data = await res.json();
       setNewName("");
       setShowAddDialog(false);
       fetchTypes();
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || "An unexpected error occurred");
     } finally {
       setCreating(false);
     }
@@ -96,15 +159,27 @@ export default function LocationTypesPage() {
       });
 
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Failed to update location type");
+        let errorMessage = "Failed to update location type";
+        try {
+          const contentType = res.headers.get("content-type");
+          if (contentType && contentType.includes("application/json")) {
+            const data = await res.json();
+            errorMessage = data.error || errorMessage;
+          } else {
+            const text = await res.text();
+            errorMessage = text || errorMessage;
+          }
+        } catch (parseError) {
+          errorMessage = res.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
       }
 
       setEditingId(null);
       setEditName("");
       fetchTypes();
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || "An unexpected error occurred");
     }
   };
 
@@ -121,13 +196,25 @@ export default function LocationTypesPage() {
       });
 
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Failed to delete location type");
+        let errorMessage = "Failed to delete location type";
+        try {
+          const contentType = res.headers.get("content-type");
+          if (contentType && contentType.includes("application/json")) {
+            const data = await res.json();
+            errorMessage = data.error || errorMessage;
+          } else {
+            const text = await res.text();
+            errorMessage = text || errorMessage;
+          }
+        } catch (parseError) {
+          errorMessage = res.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
       }
 
       fetchTypes();
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || "An unexpected error occurred");
     }
   };
 

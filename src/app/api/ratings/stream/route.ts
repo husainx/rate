@@ -1,14 +1,19 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { ratings } from "@/lib/db/schema";
+import { ratings, locations, devices } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
-import { desc } from "drizzle-orm";
+import { desc, eq, inArray, and } from "drizzle-orm";
 
-// GET - SSE stream for live ratings feed
+// GET - SSE stream for live ratings feed (filtered by vendor)
 export async function GET() {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const vendorId = session.user.vendorId ? parseInt(session.user.vendorId) : null;
+  if (!vendorId) {
+    return NextResponse.json({ error: "User must be associated with a vendor" }, { status: 403 });
   }
 
   const stream = new ReadableStream({
@@ -19,20 +24,34 @@ export async function GET() {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
       };
 
-      // Send initial data
+      // Get vendor locations
+      const vendorLocations = await db.query.locations.findMany({
+        where: eq(locations.vendorId, vendorId),
+      });
+      const locationIds = vendorLocations.map(loc => loc.id);
+
+      if (locationIds.length === 0) {
+        send({ type: "initial", ratings: [] });
+        return;
+      }
+
+      // Send initial data (filtered by vendor)
       const recentRatings = await db
         .select()
         .from(ratings)
+        .where(inArray(ratings.locationId, locationIds))
         .orderBy(desc(ratings.createdAt))
         .limit(50);
 
-      const devices = await db.query.devices.findMany();
-      const locations = await db.query.locations.findMany();
+      const allDevices = await db.query.devices.findMany({
+        where: inArray(devices.locationId, locationIds),
+      });
+      const allLocations = vendorLocations;
 
       const ratingsWithRelations = recentRatings.map((rating) => ({
         ...rating,
-        device: devices.find((d) => d.id === rating.deviceId),
-        location: locations.find((l) => l.id === rating.locationId),
+        device: allDevices.find((d) => d.id === rating.deviceId),
+        location: allLocations.find((l) => l.id === rating.locationId),
       }));
 
       send({ type: "initial", ratings: ratingsWithRelations });
@@ -44,12 +63,15 @@ export async function GET() {
           const allRatings = await db
             .select()
             .from(ratings)
+            .where(inArray(ratings.locationId, locationIds))
             .orderBy(desc(ratings.createdAt));
           const newRatings = allRatings.filter((r) => r.id > lastId);
 
           if (newRatings.length > 0) {
-            const devices = await db.query.devices.findMany();
-            const locations = await db.query.locations.findMany();
+            const devices = await db.query.devices.findMany({
+              where: inArray(devices.locationId, locationIds),
+            });
+            const locations = vendorLocations;
 
             const ratingsWithRelations = newRatings.map((rating) => ({
               ...rating,

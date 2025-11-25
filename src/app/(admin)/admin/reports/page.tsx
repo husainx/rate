@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useSession } from "next-auth/react";
 import { AdminLayout } from "@/components/layout/admin-layout";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
+import { useVendor } from "@/components/providers/vendor-context";
 import {
   Select,
   SelectContent,
@@ -120,6 +122,8 @@ function exportToCSV(data: Rating[], filename: string) {
 }
 
 export default function ReportsPage() {
+  const { selectedVendor } = useVendor();
+  const { data: session } = useSession();
   const [ratings, setRatings] = useState<Rating[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,22 +136,43 @@ export default function ReportsPage() {
     setMounted(true);
   }, []);
 
-  // Fetch locations on mount
-  useEffect(() => {
-    fetch("/api/locations")
-      .then((res) => res.json())
-      .then((data) => {
-        const locationsArray = Array.isArray(data) ? data : [];
-        setLocations(locationsArray);
-      })
-      .catch((error) => {
-        console.error("Error fetching locations:", error);
-        setLocations([]);
-      });
-  }, []);
+  const lastFetchedVendorRef = useRef<number | null>(null);
+
+  // Fetch locations
+  const fetchLocations = useCallback(async () => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
+
+    if (!sessionVendorId) {
+      setLocations([]);
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/locations");
+      const data = await res.json();
+      const locationsArray = Array.isArray(data) ? data : [];
+      setLocations(locationsArray);
+    } catch (error) {
+      console.error("Error fetching locations:", error);
+      setLocations([]);
+    }
+  }, [session?.user?.selectedVendorId]);
 
   // Fetch ratings based on filters
-  const fetchRatings = async () => {
+  const fetchRatings = useCallback(async () => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
+
+    if (!sessionVendorId) {
+      setRatings([]);
+      setIsFiltering(false);
+      setLoading(false);
+      return;
+    }
+
     setIsFiltering(true);
     try {
       const params = new URLSearchParams();
@@ -168,7 +193,9 @@ export default function ReportsPage() {
       params.append("limit", "10000");
       params.append("page", "1");
 
-      const response = await fetch(`/api/ratings?${params.toString()}`);
+      const queryString = params.toString();
+      const url = queryString ? `/api/ratings?${queryString}` : "/api/ratings";
+      const response = await fetch(url);
       const result = await response.json();
 
       const ratingsData = Array.isArray(result?.data)
@@ -185,14 +212,46 @@ export default function ReportsPage() {
       setIsFiltering(false);
       setLoading(false);
     }
-  };
+  }, [session?.user?.selectedVendorId, selectedLocation, dateRange]);
 
-  // Initial load
+  // Clear data immediately when client-side vendor changes (for UX)
   useEffect(() => {
-    if (mounted) {
+    if (selectedVendor?.id) {
+      const sessionVendorId = session?.user?.selectedVendorId
+        ? parseInt(session.user.selectedVendorId)
+        : null;
+
+      // If client vendor doesn't match session vendor yet, we're in transition
+      if (sessionVendorId !== selectedVendor.id) {
+        setRatings([]);
+        setLocations([]);
+        setLoading(true);
+      }
+    }
+  }, [selectedVendor?.id, session?.user?.selectedVendorId]);
+
+  // Fetch data when session's selectedVendorId changes (after sync is complete)
+  useEffect(() => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
+
+    if (!sessionVendorId) {
+      // No vendor in session, clear everything
+      lastFetchedVendorRef.current = null;
+      setRatings([]);
+      setLocations([]);
+      setLoading(false);
+      return;
+    }
+
+    // Only fetch if the session vendor changed
+    if (mounted && sessionVendorId !== lastFetchedVendorRef.current) {
+      lastFetchedVendorRef.current = sessionVendorId;
+      fetchLocations();
       fetchRatings();
     }
-  }, [mounted]);
+  }, [mounted, session?.user?.selectedVendorId, fetchLocations, fetchRatings]);
 
   // Apply filters
   const handleApplyFilters = () => {

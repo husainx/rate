@@ -137,6 +137,8 @@ Never use `db:push` in production. Always generate migration files:
 npm run db:generate
 ```
 
+**Important:** Migration files in the `drizzle/` folder must be committed to git. They should NOT be in `.gitignore`.
+
 ### 2. Review Migration Files
 
 Before committing, review the generated SQL in `drizzle/*.sql`:
@@ -168,6 +170,15 @@ UPDATE users SET role = 'admin' WHERE email = 'admin@example.com';
 ### 5. Never Modify Applied Migrations
 
 Once a migration is applied (especially in production), never modify it. Create a new migration instead.
+
+### 6. Always Commit Migration Files
+
+The `drizzle/` folder should be tracked in git:
+- Migration files are part of your schema history
+- They're needed for deployments (e.g., Vercel)
+- They should be versioned alongside your code
+
+**Do NOT add `/drizzle` to `.gitignore`**
 
 ## Seeding Strategy
 
@@ -274,7 +285,7 @@ Drizzle doesn't have built-in rollback support. To rollback:
 ## File Structure
 
 ```
-├── drizzle/                      # Generated migrations
+├── drizzle/                      # Generated migrations (MUST be in git!)
 │   ├── 0000_xxx.sql             # Migration SQL files
 │   └── meta/                     # Migration metadata
 │       ├── _journal.json         # Migration history

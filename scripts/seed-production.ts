@@ -1,31 +1,33 @@
 /**
  * Production seed script
- * Seeds the database with minimal initial data for production
+ * Seeds the database with super admin user only
  * Only runs if the database is empty (safe for production deployments)
  */
 import { config } from "dotenv";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../src/lib/db/schema";
-import { eq, isNull, isNotNull, count } from "drizzle-orm";
+import { eq, count } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 // Load environment variables
+// Note: DATABASE_URL from process.env takes precedence over .env files
+// This allows: DATABASE_URL=prod_url npm run db:seed:prod
 config({ path: [".env.local", ".env"] });
-
-// Helper function to generate random pairing code
-function generatePairingCode(): string {
-  return Math.random().toString(36).substring(2, 8).toUpperCase();
-}
-
-// Helper function to generate random PIN
-function generatePin(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-}
 
 async function main() {
   if (!process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL environment variable is not set");
+  }
+
+  // Show which database we're connecting to (for safety)
+  const dbUrl = new URL(process.env.DATABASE_URL);
+  console.log(`🔗 Connecting to database: ${dbUrl.hostname}${dbUrl.pathname}`);
+
+  // Warn if using local database
+  if (dbUrl.hostname === "localhost" || dbUrl.hostname === "127.0.0.1") {
+    console.warn("⚠️  WARNING: Connecting to LOCAL database!");
+    console.warn("   To seed production, use: DATABASE_URL=your_prod_url npm run db:seed:prod");
   }
 
   // Create database connection
@@ -35,144 +37,42 @@ async function main() {
   try {
     // Check if database is already seeded
     const [userCount] = await db.select({ count: count() }).from(schema.users);
-    const [locationTypeCount] = await db.select({ count: count() }).from(schema.locationTypes);
 
-    if (userCount.count > 0 || locationTypeCount.count > 0) {
+    if (userCount.count > 0) {
       console.log("⚠️  Database appears to already be seeded. Skipping seed operation.");
-      console.log(`   Users: ${userCount.count}, Location Types: ${locationTypeCount.count}`);
+      console.log(`   Users: ${userCount.count}`);
       return;
     }
 
     console.log("🌱 Starting production database seeding...");
 
-    // Hash the password for the admin user
-    const hashedPassword = await bcrypt.hash("admin@123", 10);
+    // Hash the password for the super admin user
+    const hashedPassword = await bcrypt.hash("Boris@123#", 10);
 
-    // Insert admin user data using Drizzle
+    // Insert super admin user data using Drizzle
     await db
       .insert(schema.users)
       .values({
         email: "husainhabyb@gmail.com",
         password: hashedPassword,
-        name: "Admin User",
-        role: "admin",
+        name: "Super Admin",
+        role: "super_admin",
+        vendorId: null, // Super admin has no vendor
       })
       .onConflictDoNothing({ target: schema.users.email });
 
-    console.log("✓ User seeded successfully!");
+    console.log("✓ Super admin user seeded successfully!");
+    console.log("  Email: husainhabyb@gmail.com");
+    console.log("  Password: Boris@123#");
+    console.log("  Role: super_admin");
 
-    // Seed 3 location types
-    const locationTypeNames = ["Region", "Store", "Department"];
-    const locationTypes = await db
-      .insert(schema.locationTypes)
-      .values(
-        locationTypeNames.map((name) => ({ name }))
-      )
-      .onConflictDoNothing({ target: schema.locationTypes.name })
-      .returning();
-
-    console.log(`✓ Seeded ${locationTypes.length} location types`);
-
-    // Get location type IDs (handle case where they already exist)
-    const regionType = locationTypes.find((lt) => lt.name === "Region") ||
-      (await db.select().from(schema.locationTypes).where(eq(schema.locationTypes.name, "Region")))[0];
-    const storeType = locationTypes.find((lt) => lt.name === "Store") ||
-      (await db.select().from(schema.locationTypes).where(eq(schema.locationTypes.name, "Store")))[0];
-    const deptType = locationTypes.find((lt) => lt.name === "Department") ||
-      (await db.select().from(schema.locationTypes).where(eq(schema.locationTypes.name, "Department")))[0];
-
-    // Seed 4 main locations (no parentId, using Region type)
-    const mainLocationNames = ["North Region", "South Region", "East Region", "West Region"];
-    const mainLocations = await db
-      .insert(schema.locations)
-      .values(
-        mainLocationNames.map((name) => ({
-          name,
-          typeId: regionType.id,
-          parentId: null,
-        }))
-      )
-      .onConflictDoNothing()
-      .returning();
-
-    // If locations already exist, fetch them
-    const existingMainLocations = mainLocations.length === 0
-      ? await db.select().from(schema.locations).where(isNull(schema.locations.parentId))
-      : mainLocations;
-
-    console.log(`✓ Seeded ${existingMainLocations.length} main locations`);
-
-    // Seed 20 sublocations (5 per main location, using Store type)
-    const subLocationNames = [
-      // North Region stores
-      "North Store A", "North Store B", "North Store C", "North Store D", "North Store E",
-      // South Region stores
-      "South Store A", "South Store B", "South Store C", "South Store D", "South Store E",
-      // East Region stores
-      "East Store A", "East Store B", "East Store C", "East Store D", "East Store E",
-      // West Region stores
-      "West Store A", "West Store B", "West Store C", "West Store D", "West Store E",
-    ];
-
-    const subLocations = await db
-      .insert(schema.locations)
-      .values(
-        subLocationNames.map((name, index) => ({
-          name,
-          typeId: storeType.id,
-          parentId: existingMainLocations[Math.floor(index / 5)].id,
-        }))
-      )
-      .onConflictDoNothing()
-      .returning();
-
-    // If sublocations already exist, fetch them
-    const existingSubLocations = subLocations.length === 0
-      ? await db.select().from(schema.locations).where(isNotNull(schema.locations.parentId))
-      : subLocations;
-
-    console.log(`✓ Seeded ${existingSubLocations.length} sublocations`);
-
-    // Seed 30 devices (distributed across all locations)
-    const allLocations = [...existingMainLocations, ...existingSubLocations];
-    const devices = [];
-
-    for (let i = 0; i < 30; i++) {
-      // Distribute devices across all locations
-      const location = allLocations[i % allLocations.length];
-      devices.push({
-        locationId: location.id,
-        label: `Device ${String(i + 1).padStart(2, "0")}`,
-        pairingCode: generatePairingCode(),
-        pairingPin: generatePin(),
-        active: true,
-      });
-    }
-
-    await db
-      .insert(schema.devices)
-      .values(devices)
-      .onConflictDoNothing();
-
-    console.log(`✓ Seeded 30 devices`);
-
-    console.log("\n✅ Database seeding completed successfully!");
+    console.log("\n✅ Database seeding completed!");
   } catch (error) {
-    console.error("Error seeding database:", error);
-
-    if (error instanceof Error && (error.message?.includes("does not exist") || error.message?.includes("relation"))) {
-      console.error("\n❌ Database tables don't exist yet!");
-      console.error("Please run migrations first.\n");
-    }
-
+    console.error("❌ Error seeding database:", error);
     throw error;
   } finally {
-    // Close the database connection
     await client.end();
   }
 }
 
-main().catch((error) => {
-  console.error("Fatal error during seeding:", error);
-  process.exit(1);
-});
+main();

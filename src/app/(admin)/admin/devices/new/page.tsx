@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AdminLayout } from "@/components/layout/admin-layout";
 import { PageHeader } from "@/components/layout/page-header";
+import { useVendor } from "@/components/providers/vendor-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,6 +30,7 @@ interface Location {
 
 export default function NewDevicePage() {
   const router = useRouter();
+  const { selectedVendor } = useVendor();
   const [locations, setLocations] = useState<Location[]>([]);
   const [formData, setFormData] = useState({
     locationId: "",
@@ -39,20 +41,27 @@ export default function NewDevicePage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch("/api/locations")
-      .then((res) => res.json())
-      .then((data) => setLocations(data))
-      .catch(console.error)
-      .finally(() => setLoadingLocations(false));
-  }, []);
+    if (selectedVendor) {
+      fetch(`/api/locations?vendorId=${selectedVendor.id}`)
+        .then((res) => res.json())
+        .then((data) => setLocations(data))
+        .catch(console.error)
+        .finally(() => setLoadingLocations(false));
+    }
+  }, [selectedVendor]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedVendor) {
+      setError("Please select a vendor");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     try {
-      const res = await fetch("/api/devices", {
+      const res = await fetch(`/api/devices?vendorId=${selectedVendor.id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

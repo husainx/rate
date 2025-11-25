@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useSession } from "next-auth/react";
 import { AdminLayout } from "@/components/layout/admin-layout";
 import { PageHeader } from "@/components/layout/page-header";
+import { useVendor } from "@/components/providers/vendor-context";
 import {
   Table,
   TableBody,
@@ -52,6 +54,8 @@ interface PaginationInfo {
 }
 
 export default function RatingsPage() {
+  const { selectedVendor } = useVendor();
+  const { data: session } = useSession();
   const [ratings, setRatings] = useState<Rating[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterPreset, setFilterPreset] = useState<FilterPreset>("all");
@@ -63,15 +67,7 @@ export default function RatingsPage() {
     total: 0,
     totalPages: 0,
   });
-
-  useEffect(() => {
-    setPage(1); // Reset to first page when filters change
-  }, [filterPreset, dateRange]);
-
-  useEffect(() => {
-    fetchRatings();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterPreset, dateRange, page]);
+  const lastFetchedVendorRef = useRef<number | null>(null);
 
   const getDateRange = (
     preset: FilterPreset
@@ -133,7 +129,25 @@ export default function RatingsPage() {
     }
   };
 
-  const fetchRatings = async () => {
+  const fetchRatings = useCallback(async () => {
+    // Use session's selectedVendorId as the source of truth for API calls
+    // This ensures we fetch data for the vendor that the API will see
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
+
+    if (!sessionVendorId) {
+      setRatings([]);
+      setPagination({
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalPages: 0,
+      });
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
       const dateRange =
@@ -150,13 +164,15 @@ export default function RatingsPage() {
       params.append("page", page.toString());
       params.append("limit", "20");
 
-      const res = await fetch(`/api/ratings?${params.toString()}`);
+      const queryString = params.toString();
+      const url = queryString ? `/api/ratings?${queryString}` : "/api/ratings";
+      const res = await fetch(url);
       const response = await res.json();
 
-      if (response.data && response.pagination) {
-        setRatings(response.data);
+      if (res.ok && response.data && response.pagination) {
+        setRatings(Array.isArray(response.data) ? response.data : []);
         setPagination(response.pagination);
-      } else {
+      } else if (res.ok && Array.isArray(response)) {
         // Fallback for old API format
         setRatings(response);
         setPagination({
@@ -165,13 +181,104 @@ export default function RatingsPage() {
           total: response.length,
           totalPages: 1,
         });
+      } else {
+        console.error(
+          "Failed to fetch ratings:",
+          response.error || "Unknown error"
+        );
+        setRatings([]);
+        setPagination({
+          page: 1,
+          limit: 20,
+          total: 0,
+          totalPages: 0,
+        });
       }
     } catch (error) {
       console.error("Failed to fetch ratings:", error);
+      setRatings([]);
+      setPagination({
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalPages: 0,
+      });
     } finally {
       setLoading(false);
     }
-  };
+  }, [session?.user?.selectedVendorId, filterPreset, dateRange, page]);
+
+  useEffect(() => {
+    setPage(1); // Reset to first page when filters change
+  }, [filterPreset, dateRange, session?.user?.selectedVendorId]);
+
+  // Clear data immediately when client-side vendor changes (for UX)
+  useEffect(() => {
+    if (selectedVendor?.id) {
+      // Client selected a new vendor - clear old data immediately while waiting for session sync
+      const sessionVendorId = session?.user?.selectedVendorId
+        ? parseInt(session.user.selectedVendorId)
+        : null;
+
+      // If client vendor doesn't match session vendor yet, we're in transition
+      if (sessionVendorId !== selectedVendor.id) {
+        setRatings([]);
+        setPagination({
+          page: 1,
+          limit: 20,
+          total: 0,
+          totalPages: 0,
+        });
+        setLoading(true);
+      }
+    }
+  }, [selectedVendor?.id, session?.user?.selectedVendorId]);
+
+  // Fetch data when session's selectedVendorId changes (after sync is complete)
+  useEffect(() => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
+
+    if (!sessionVendorId) {
+      // No vendor in session, clear everything
+      lastFetchedVendorRef.current = null;
+      setRatings([]);
+      setPagination({
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalPages: 0,
+      });
+      setLoading(false);
+      return;
+    }
+
+    // Only fetch if the session vendor changed
+    if (sessionVendorId !== lastFetchedVendorRef.current) {
+      lastFetchedVendorRef.current = sessionVendorId;
+      setPage(1); // Reset page when vendor changes
+      fetchRatings();
+    }
+  }, [session?.user?.selectedVendorId, fetchRatings]);
+
+  // Fetch data when filters/pagination change (but vendor is stable)
+  useEffect(() => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
+
+    // Only fetch if we have a vendor and it matches what we last fetched
+    if (sessionVendorId && sessionVendorId === lastFetchedVendorRef.current) {
+      fetchRatings();
+    }
+  }, [
+    filterPreset,
+    dateRange,
+    page,
+    session?.user?.selectedVendorId,
+    fetchRatings,
+  ]);
 
   const handlePresetChange = (preset: FilterPreset) => {
     setFilterPreset(preset);

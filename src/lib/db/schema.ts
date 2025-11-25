@@ -1,8 +1,18 @@
 import {
   pgTable, serial, integer, varchar, boolean,
-  timestamp, uuid, text,
+  timestamp, uuid, text, unique,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
+
+export const vendors = pgTable("vendors", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  slug: varchar("slug", { length: 120 }).notNull().unique(),
+  maxLocations: integer("max_locations"), // null means unlimited
+  maxDevices: integer("max_devices"), // null means unlimited
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
@@ -10,15 +20,21 @@ export const users = pgTable("users", {
   password: varchar("password", { length: 255 }).notNull(), // bcrypt hashed
   name: varchar("name", { length: 120 }),
   role: varchar("role", { length: 20 }).default("admin").notNull(), // admin, user, etc.
+  vendorId: integer("vendor_id").references(() => vendors.id),
+  imageUrl: varchar("image_url", { length: 500 }), // Profile photo URL
+  theme: varchar("theme", { length: 20 }).default("system"), // light, dark, or system
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 export const locationTypes = pgTable("location_types", {
   id: serial("id").primaryKey(),
-  name: varchar("name", { length: 40 }).notNull().unique(), // region/store/department
+  name: varchar("name", { length: 40 }).notNull(), // region/store/department
+  vendorId: integer("vendor_id").references(() => vendors.id).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => ({
+  uniqueNameVendor: unique().on(table.name, table.vendorId),
+}));
 
 // @ts-expect-error - Self-referencing table causes TypeScript error but works at runtime
 export const locations = pgTable("locations", {
@@ -27,12 +43,14 @@ export const locations = pgTable("locations", {
   parentId: integer("parent_id").references(() => locations.id),
   name: varchar("name", { length: 120 }).notNull(),
   typeId: integer("type_id").references(() => locationTypes.id).notNull(),
+  vendorId: integer("vendor_id").references(() => vendors.id).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
 export const devices = pgTable("devices", {
   id: serial("id").primaryKey(),
   locationId: integer("location_id").references(() => locations.id).notNull(),
+  vendorId: integer("vendor_id").references(() => vendors.id).notNull(),
   label: varchar("label", { length: 80 }).notNull(),
   pairingCode: varchar("pairing_code", { length: 10 }).notNull(),
   pairingPin: varchar("pairing_pin", { length: 8 }), // 6-8 digit PIN for QR+PIN provisioning
@@ -47,6 +65,7 @@ export const ratings = pgTable("ratings", {
   id: serial("id").primaryKey(),
   deviceId: integer("device_id").references(() => devices.id).notNull(),
   locationId: integer("location_id").references(() => locations.id).notNull(),
+  vendorId: integer("vendor_id").references(() => vendors.id).notNull(),
   score: integer("score").notNull(),
   comment: text("comment"),
   customerName: varchar("customer_name", { length: 120 }),
@@ -54,9 +73,41 @@ export const ratings = pgTable("ratings", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Junction table for many-to-many relationship between users and vendors
+export const userVendors = pgTable("user_vendors", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  vendorId: integer("vendor_id").references(() => vendors.id).notNull(),
+  role: varchar("role", { length: 20 }), // Role for this specific vendor (vendor_admin, user, etc.)
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  uniqueUserVendor: unique().on(table.userId, table.vendorId),
+}));
+
 // Relations
-export const locationTypesRelations = relations(locationTypes, ({ many }) => ({
+export const vendorsRelations = relations(vendors, ({ many }) => ({
+  users: many(users),
   locations: many(locations),
+  userVendors: many(userVendors),
+  locationTypes: many(locationTypes),
+  devices: many(devices),
+  ratings: many(ratings),
+}));
+
+export const usersRelations = relations(users, ({ one, many }) => ({
+  vendor: one(vendors, {
+    fields: [users.vendorId],
+    references: [vendors.id],
+  }),
+  userVendors: many(userVendors),
+}));
+
+export const locationTypesRelations = relations(locationTypes, ({ many, one }) => ({
+  locations: many(locations),
+  vendor: one(vendors, {
+    fields: [locationTypes.vendorId],
+    references: [vendors.id],
+  }),
 }));
 
 export const locationsRelations = relations(locations, ({ many, one }) => ({
@@ -70,12 +121,20 @@ export const locationsRelations = relations(locations, ({ many, one }) => ({
     fields: [locations.typeId],
     references: [locationTypes.id],
   }),
+  vendor: one(vendors, {
+    fields: [locations.vendorId],
+    references: [vendors.id],
+  }),
 }));
 
 export const devicesRelations = relations(devices, ({ one, many }) => ({
   location: one(locations, {
     fields: [devices.locationId],
     references: [locations.id],
+  }),
+  vendor: one(vendors, {
+    fields: [devices.vendorId],
+    references: [vendors.id],
   }),
   ratings: many(ratings),
 }));
@@ -88,5 +147,20 @@ export const ratingsRelations = relations(ratings, ({ one }) => ({
   location: one(locations, {
     fields: [ratings.locationId],
     references: [locations.id],
+  }),
+  vendor: one(vendors, {
+    fields: [ratings.vendorId],
+    references: [vendors.id],
+  }),
+}));
+
+export const userVendorsRelations = relations(userVendors, ({ one }) => ({
+  user: one(users, {
+    fields: [userVendors.userId],
+    references: [users.id],
+  }),
+  vendor: one(vendors, {
+    fields: [userVendors.vendorId],
+    references: [vendors.id],
   }),
 }));

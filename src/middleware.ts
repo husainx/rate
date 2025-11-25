@@ -3,22 +3,74 @@ import { NextResponse } from "next/server";
 
 export default auth((req) => {
   const { nextUrl } = req;
-  const isLoggedIn = !!req.auth;
+  // Check if user exists and is valid (has required properties like id and email)
+  const user = req.auth?.user;
+  const isLoggedIn = !!(user && user.id && user.email);
+  const userRole = user?.role;
 
   const isOnAdmin = nextUrl.pathname.startsWith("/admin");
   const isOnLogin = nextUrl.pathname.startsWith("/admin/login");
+  const isAdminRoot = nextUrl.pathname === "/admin";
 
+  // Public API routes that don't require user authentication
+  // (they use device tokens or pairing tokens instead)
+  const publicApiRoutes = [
+    "/api/auth/",
+    "/api/devices/heartbeat",
+    "/api/devices/pair",
+  ];
+
+  const isPublicApiRoute = publicApiRoutes.some(route =>
+    nextUrl.pathname.startsWith(route)
+  );
+
+  // Ratings POST endpoint is public (uses device token)
+  const isRatingsPost = nextUrl.pathname === "/api/ratings" &&
+    (req.method === "POST" || req.method === "OPTIONS");
+
+  // Admin API routes that require authentication
+  const isAdminApiRoute = nextUrl.pathname.startsWith("/api/") &&
+    !isPublicApiRoute &&
+    !isRatingsPost;
+
+  // Handle /admin root path redirect
+  if (isAdminRoot) {
+    if (!isLoggedIn) {
+      return NextResponse.redirect(new URL("/admin/login", nextUrl));
+    }
+    // Redirect based on user role
+    if (userRole === "super_admin") {
+      return NextResponse.redirect(new URL("/admin/super-admin/dashboard", nextUrl));
+    } else {
+      return NextResponse.redirect(new URL("/admin/dashboard", nextUrl));
+    }
+  }
+
+  // Protect admin pages
   if (isOnAdmin && !isOnLogin && !isLoggedIn) {
     return NextResponse.redirect(new URL("/admin/login", nextUrl));
   }
 
   if (isOnLogin && isLoggedIn) {
-    return NextResponse.redirect(new URL("/admin/dashboard", nextUrl));
+    // Redirect logged-in users to appropriate dashboard
+    if (userRole === "super_admin") {
+      return NextResponse.redirect(new URL("/admin/super-admin/dashboard", nextUrl));
+    } else {
+      return NextResponse.redirect(new URL("/admin/dashboard", nextUrl));
+    }
+  }
+
+  // Protect admin API routes
+  if (isAdminApiRoute && !isLoggedIn) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   return NextResponse.next();
 });
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: [
+    "/admin/:path*",
+    "/api/:path*",
+  ],
 };

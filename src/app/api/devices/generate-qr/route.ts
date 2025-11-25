@@ -24,11 +24,31 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid payload" }, { status: 422 });
   }
 
-  const allDevices = await db.query.devices.findMany();
-  const device = allDevices.find((d) => d.id === parsed.data.deviceId);
+  const isSuperAdmin = session.user.role === "super_admin";
+  let vendorId: number | null = null;
 
-  if (!device) {
+  if (!isSuperAdmin) {
+    vendorId = session.user.vendorId ? parseInt(session.user.vendorId) : null;
+    if (!vendorId) {
+      return NextResponse.json({ error: "User must be associated with a vendor" }, { status: 403 });
+    }
+  }
+
+  // Get device with location info
+  const device = await db.query.devices.findFirst({
+    where: eq(devices.id, parsed.data.deviceId),
+    with: {
+      location: true,
+    },
+  });
+
+  if (!device || !device.location) {
     return NextResponse.json({ error: "Device not found" }, { status: 404 });
+  }
+
+  // For non-super admins, verify device belongs to their vendor
+  if (!isSuperAdmin && (device.location as any).vendorId !== vendorId) {
+    return NextResponse.json({ error: "Device not found or access denied" }, { status: 403 });
   }
 
   const pairingPin = generatePairingPin();
@@ -52,9 +72,21 @@ export async function POST(req: Request) {
 
   const qrCodeDataUrl = await QRCode.toDataURL(qrData);
 
-  return NextResponse.json({
+  const response: {
+    qrCode: string;
+    pairingPin: string;
+    expiresAt: Date;
+    pairingToken?: string;
+  } = {
     qrCode: qrCodeDataUrl,
     pairingPin,
     expiresAt: pairingTokenExpiresAt,
-  });
+  };
+
+  // Only include pairing token for super admins
+  if (isSuperAdmin) {
+    response.pairingToken = pairingToken;
+  }
+
+  return NextResponse.json(response);
 }

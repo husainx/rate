@@ -8,6 +8,55 @@
       "when": 1763580201703,
       "tag": "0000_fantastic_black_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1764053832514,
+      "tag": "0001_sour_lightspeed",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1764054093349,
+      "tag": "0002_high_toro",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1764057824678,
+      "tag": "0003_clear_psylocke",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1764057884711,
+      "tag": "0004_lush_silver_surfer",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1764061782761,
+      "tag": "0005_adorable_shiver_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1764063836137,
+      "tag": "0006_closed_revanche",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1764066415703,
+      "tag": "0008_charming_charles_xavier",
+      "breakpoints": true
     }
   ]
 }

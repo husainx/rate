@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { ratings } from "@/lib/db/schema";
+import { ratings, devices, locations, userVendors } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { z } from "zod";
-import { eq, desc, gte, lte, and, count } from "drizzle-orm";
+import { eq, desc, gte, lte, and, count, inArray } from "drizzle-orm";
 
 const ratingPayloadSchema = z.object({
   deviceToken: z.string().uuid(),
@@ -30,6 +30,7 @@ export async function POST(req: Request) {
   await db.insert(ratings).values({
     deviceId: device.id,
     locationId: device.locationId,
+    vendorId: device.vendorId,
     score: parsed.data.score,
     comment: parsed.data.comment,
     customerName: parsed.data.customerName,
@@ -39,7 +40,60 @@ export async function POST(req: Request) {
   return NextResponse.json({ ok: true });
 }
 
-// GET - List ratings (admin only)
+// Helper function to get and validate selected vendor ID from session
+async function getSelectedVendorId(session: any): Promise<{ vendorId: number | null; error?: string }> {
+  const isSuperAdmin = session.user.role === "super_admin";
+  const isVendorAdmin = session.user.role === "vendor_admin";
+  const isUser = session.user.role === "user";
+  const userId = parseInt(session.user.id);
+
+  // Get selected vendor ID from session (set via JWT)
+  let selectedVendorId: number | null = null;
+
+  if (session.user.selectedVendorId) {
+    selectedVendorId = parseInt(session.user.selectedVendorId);
+  } else if (session.user.vendorId) {
+    // Fallback to primary vendorId if selectedVendorId is not set
+    selectedVendorId = parseInt(session.user.vendorId);
+  }
+
+  if (!selectedVendorId) {
+    return { vendorId: null, error: "No vendor selected. Please select a vendor first." };
+  }
+
+  // Verify user has access to the selected vendor
+  if (isSuperAdmin) {
+    // Super admin can access any vendor
+    return { vendorId: selectedVendorId };
+  } else if (isVendorAdmin || isUser) {
+    // Check if user has access to this vendor via userVendors junction table
+    const userVendorAssociation = await db.query.userVendors.findFirst({
+      where: and(
+        eq(userVendors.userId, userId),
+        eq(userVendors.vendorId, selectedVendorId)
+      ),
+    });
+
+    // Also check if user's primary vendorId matches
+    const userPrimaryVendorId = session.user.vendorId ? parseInt(session.user.vendorId) : null;
+    const hasAccess = userVendorAssociation !== undefined || userPrimaryVendorId === selectedVendorId;
+
+    if (!hasAccess) {
+      return { vendorId: null, error: "You do not have access to the selected vendor" };
+    }
+
+    return { vendorId: selectedVendorId };
+  } else {
+    // Regular admin - can only access their own vendor
+    const userVendorId = session.user.vendorId ? parseInt(session.user.vendorId) : null;
+    if (userVendorId !== selectedVendorId) {
+      return { vendorId: null, error: "You can only access your own vendor" };
+    }
+    return { vendorId: selectedVendorId };
+  }
+}
+
+// GET - List ratings (admin only, filtered by selected vendor)
 export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user) {
@@ -47,6 +101,26 @@ export async function GET(req: Request) {
   }
 
   const { searchParams } = new URL(req.url);
+
+  // Get and validate selected vendor ID
+  const { vendorId, error } = await getSelectedVendorId(session);
+
+  if (error) {
+    return NextResponse.json({ error }, { status: 403 });
+  }
+
+  if (!vendorId) {
+    return NextResponse.json({
+      data: [],
+      pagination: {
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalPages: 0,
+      },
+    });
+  }
+
   const locationId = searchParams.get("locationId");
   const startDate = searchParams.get("startDate");
   const endDate = searchParams.get("endDate");
@@ -54,11 +128,34 @@ export async function GET(req: Request) {
   const limit = parseInt(searchParams.get("limit") || "20");
   const offset = (page - 1) * limit;
 
+  // Get all locations for this vendor
+  const vendorLocations = await db.query.locations.findMany({
+    where: eq(locations.vendorId, vendorId),
+  });
+  const locationIds = vendorLocations.map(loc => loc.id);
+
+  if (locationIds.length === 0) {
+    return NextResponse.json({
+      data: [],
+      pagination: {
+        page,
+        limit,
+        total: 0,
+        totalPages: 0,
+      },
+    });
+  }
+
   // Build filter conditions
-  const conditions = [];
+  const conditions = [inArray(ratings.locationId, locationIds)];
 
   if (locationId) {
-    conditions.push(eq(ratings.locationId, parseInt(locationId)));
+    const requestedLocationId = parseInt(locationId);
+    // Verify the requested location belongs to the vendor
+    if (!locationIds.includes(requestedLocationId)) {
+      return NextResponse.json({ error: "Location not found or access denied" }, { status: 403 });
+    }
+    conditions.push(eq(ratings.locationId, requestedLocationId));
   }
 
   if (startDate) {
@@ -73,7 +170,7 @@ export async function GET(req: Request) {
   }
 
   // Get total count for pagination
-  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const whereClause = and(...conditions);
   const [totalResult] = await db
     .select({ count: count() })
     .from(ratings)
@@ -88,14 +185,16 @@ export async function GET(req: Request) {
     .limit(limit)
     .offset(offset);
 
-  // Fetch related device and location data
-  const devices = await db.query.devices.findMany();
-  const locations = await db.query.locations.findMany();
+  // Fetch related device and location data (already filtered by vendor)
+  const allDevices = await db.query.devices.findMany({
+    where: inArray(devices.locationId, locationIds),
+  });
+  const allLocations = vendorLocations;
 
   const ratingsWithRelations = allRatings.map((rating) => ({
     ...rating,
-    device: devices.find((d) => d.id === rating.deviceId),
-    location: locations.find((l) => l.id === rating.locationId),
+    device: allDevices.find((d) => d.id === rating.deviceId),
+    location: allLocations.find((l) => l.id === rating.locationId),
   }));
 
   return NextResponse.json({

@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { AdminLayout } from "@/components/layout/admin-layout";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatCard } from "@/components/layout/stat-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useVendor } from "@/components/providers/vendor-context";
 import { Plus, Smartphone, MapPin, Star } from "lucide-react";
 import {
   LineChart,
@@ -59,6 +61,8 @@ const COLORS = [
 ];
 
 export default function DashboardPage() {
+  const { selectedVendor } = useVendor();
+  const { data: session } = useSession();
   const [stats, setStats] = useState({
     totalRatings: 0,
     averageScore: 0,
@@ -70,59 +74,112 @@ export default function DashboardPage() {
   const [locations, setLocations] = useState<Location[]>([]);
   const [loading, setLoading] = useState(true);
   const [mounted, setMounted] = useState(false);
+  const lastFetchedVendorRef = useRef<number | null>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  // Clear data immediately when client-side vendor changes (for UX)
   useEffect(() => {
-    // Fetch dashboard stats
-    Promise.all([
-      fetch("/api/ratings").then((res) => res.json()),
-      fetch("/api/devices").then((res) => res.json()),
-      fetch("/api/locations").then((res) => res.json()),
-    ])
-      .then(([ratingsResponse, devicesData, locationsData]) => {
-        // Ratings API returns { data: [...], pagination: {...} }
-        const ratingsData = Array.isArray(ratingsResponse?.data)
-          ? ratingsResponse.data
-          : Array.isArray(ratingsResponse)
-          ? ratingsResponse
-          : [];
+    if (selectedVendor?.id) {
+      const sessionVendorId = session?.user?.selectedVendorId
+        ? parseInt(session.user.selectedVendorId)
+        : null;
 
-        // Ensure devices and locations are arrays
-        const devicesArray = Array.isArray(devicesData) ? devicesData : [];
-        const locationsArray = Array.isArray(locationsData)
-          ? locationsData
-          : [];
-
-        setRatings(ratingsData);
-        setDevices(devicesArray);
-        setLocations(locationsArray);
-
-        const total = ratingsData.length;
-        const avg =
-          total > 0
-            ? ratingsData.reduce((sum: number, r: Rating) => sum + r.score, 0) /
-              total
-            : 0;
-        const active = devicesArray.filter((d: Device) => d.active).length;
-        setStats({
-          totalRatings: total,
-          averageScore: avg,
-          activeDevices: active,
-          locations: locationsArray.length,
-        });
-      })
-      .catch((error) => {
-        console.error("Error fetching dashboard data:", error);
-        // Set empty arrays on error
+      // If client vendor doesn't match session vendor yet, we're in transition
+      if (sessionVendorId !== selectedVendor.id) {
         setRatings([]);
         setDevices([]);
         setLocations([]);
-      })
-      .finally(() => setLoading(false));
-  }, []);
+        setStats({
+          totalRatings: 0,
+          averageScore: 0,
+          activeDevices: 0,
+          locations: 0,
+        });
+        setLoading(true);
+      }
+    }
+  }, [selectedVendor?.id, session?.user?.selectedVendorId]);
+
+  // Fetch data when session's selectedVendorId changes (after sync is complete)
+  useEffect(() => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
+
+    if (!sessionVendorId) {
+      // No vendor in session, clear everything
+      lastFetchedVendorRef.current = null;
+      setRatings([]);
+      setDevices([]);
+      setLocations([]);
+      setStats({
+        totalRatings: 0,
+        averageScore: 0,
+        activeDevices: 0,
+        locations: 0,
+      });
+      setLoading(false);
+      return;
+    }
+
+    // Only fetch if the session vendor changed
+    if (sessionVendorId !== lastFetchedVendorRef.current) {
+      lastFetchedVendorRef.current = sessionVendorId;
+      setLoading(true);
+
+      // Fetch dashboard stats
+      Promise.all([
+        fetch("/api/ratings").then((res) => res.json()),
+        fetch("/api/devices").then((res) => res.json()),
+        fetch("/api/locations").then((res) => res.json()),
+      ])
+        .then(([ratingsResponse, devicesData, locationsData]) => {
+          // Ratings API returns { data: [...], pagination: {...} }
+          const ratingsData = Array.isArray(ratingsResponse?.data)
+            ? ratingsResponse.data
+            : Array.isArray(ratingsResponse)
+            ? ratingsResponse
+            : [];
+
+          // Ensure devices and locations are arrays
+          const devicesArray = Array.isArray(devicesData) ? devicesData : [];
+          const locationsArray = Array.isArray(locationsData)
+            ? locationsData
+            : [];
+
+          setRatings(ratingsData);
+          setDevices(devicesArray);
+          setLocations(locationsArray);
+
+          const total = ratingsData.length;
+          const avg =
+            total > 0
+              ? ratingsData.reduce(
+                  (sum: number, r: Rating) => sum + r.score,
+                  0
+                ) / total
+              : 0;
+          const active = devicesArray.filter((d: Device) => d.active).length;
+          setStats({
+            totalRatings: total,
+            averageScore: avg,
+            activeDevices: active,
+            locations: locationsArray.length,
+          });
+        })
+        .catch((error) => {
+          console.error("Error fetching dashboard data:", error);
+          // Set empty arrays on error
+          setRatings([]);
+          setDevices([]);
+          setLocations([]);
+        })
+        .finally(() => setLoading(false));
+    }
+  }, [session?.user?.selectedVendorId]);
 
   // Process data for charts
   const getRatingsOverTime = () => {

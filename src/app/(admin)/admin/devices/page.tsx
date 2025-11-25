@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { AdminLayout } from "@/components/layout/admin-layout";
 import { PageHeader } from "@/components/layout/page-header";
+import { useVendor } from "@/components/providers/vendor-context";
 import {
   Table,
   TableBody,
@@ -38,6 +40,8 @@ interface Device {
 }
 
 export default function DevicesPage() {
+  const { selectedVendor } = useVendor();
+  const { data: session } = useSession();
   const [devices, setDevices] = useState<Device[]>([]);
   const [loading, setLoading] = useState(true);
   const [generatingQR, setGeneratingQR] = useState<number | null>(null);
@@ -46,22 +50,75 @@ export default function DevicesPage() {
     qrCode: string;
     pin: string;
   } | null>(null);
+  const lastFetchedVendorRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    fetchDevices();
-  }, []);
+  const fetchDevices = useCallback(async () => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
 
-  const fetchDevices = async () => {
+    if (!sessionVendorId) {
+      setDevices([]);
+      setLoading(false);
+      return;
+    }
+
     try {
+      setLoading(true);
       const res = await fetch("/api/devices");
       const data = await res.json();
-      setDevices(data);
+      if (res.ok && Array.isArray(data)) {
+        setDevices(data);
+      } else {
+        console.error(
+          "Failed to fetch devices:",
+          data.error || "Unknown error"
+        );
+        setDevices([]);
+      }
     } catch (error) {
       console.error("Failed to fetch devices:", error);
+      setDevices([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [session?.user?.selectedVendorId]);
+
+  // Clear data immediately when client-side vendor changes (for UX)
+  useEffect(() => {
+    if (selectedVendor?.id) {
+      const sessionVendorId = session?.user?.selectedVendorId
+        ? parseInt(session.user.selectedVendorId)
+        : null;
+
+      // If client vendor doesn't match session vendor yet, we're in transition
+      if (sessionVendorId !== selectedVendor.id) {
+        setDevices([]);
+        setLoading(true);
+      }
+    }
+  }, [selectedVendor?.id, session?.user?.selectedVendorId]);
+
+  // Fetch data when session's selectedVendorId changes (after sync is complete)
+  useEffect(() => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
+
+    if (!sessionVendorId) {
+      // No vendor in session, clear everything
+      lastFetchedVendorRef.current = null;
+      setDevices([]);
+      setLoading(false);
+      return;
+    }
+
+    // Only fetch if the session vendor changed
+    if (sessionVendorId !== lastFetchedVendorRef.current) {
+      lastFetchedVendorRef.current = sessionVendorId;
+      fetchDevices();
+    }
+  }, [session?.user?.selectedVendorId, fetchDevices]);
 
   const handleGenerateQR = async (deviceId: number) => {
     setGeneratingQR(deviceId);
@@ -165,9 +222,33 @@ export default function DevicesPage() {
                     className="w-48 h-48 border rounded"
                   />
                 </div>
-                <div>
-                  <p className="text-sm text-muted-foreground mb-2">PIN:</p>
-                  <p className="text-2xl font-mono font-bold">{qrData.pin}</p>
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-sm text-muted-foreground mb-2">
+                      Device ID:
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-2xl font-mono font-bold">
+                        {qrData.deviceId}
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleCopyDeviceId(qrData.deviceId)}
+                        className="h-9 w-9 p-0"
+                      >
+                        {copiedDeviceId ? (
+                          <Check className="h-4 w-4 text-green-600" />
+                        ) : (
+                          <Copy className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground mb-2">PIN:</p>
+                    <p className="text-2xl font-mono font-bold">{qrData.pin}</p>
+                  </div>
                 </div>
               </div>
             )}

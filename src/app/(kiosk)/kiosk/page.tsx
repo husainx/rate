@@ -2,7 +2,13 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { LogOut, Loader2 } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
 
 const STORAGE_KEY = "deviceToken";
 
@@ -167,31 +173,36 @@ export default function KioskPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-8 bg-gradient-to-br from-blue-50 to-indigo-100 relative">
-      <button
+    <div className="min-h-screen flex flex-col items-center justify-center p-8 bg-background relative">
+      <Button
         onClick={handleExitKiosk}
-        className="absolute top-4 right-4 p-3 bg-white/80 hover:bg-white rounded-lg shadow-md transition-all hover:shadow-lg flex items-center gap-2 text-gray-700 hover:text-gray-900 z-10"
+        variant="outline"
+        size="sm"
+        className="absolute top-4 right-4 z-10"
         aria-label="Exit kiosk mode"
       >
-        <LogOut className="h-5 w-5" />
-        <span className="text-sm font-medium">Exit</span>
-      </button>
+        <LogOut className="h-4 w-4 mr-2" />
+        Exit
+      </Button>
       <div className="max-w-4xl w-full">
         {!showFeedback ? (
-          <>
-            <h1 className="text-5xl font-bold text-center mb-4 text-gray-800">
-              How was your experience?
-            </h1>
-            <p className="text-2xl text-center mb-12 text-gray-600">
-              Please rate your visit
-            </p>
-            <div className="grid grid-cols-5 gap-6">
+          <div className="text-center space-y-8">
+            <div className="space-y-4">
+              <h1 className="text-5xl font-bold text-foreground">
+                How was your experience?
+              </h1>
+              <p className="text-2xl text-muted-foreground">
+                Please rate your visit
+              </p>
+            </div>
+            <div className="grid grid-cols-5 gap-4 md:gap-6">
               {[1, 2, 3, 4, 5].map((num) => (
-                <button
+                <Button
                   key={num}
                   onClick={() => handleScoreClick(num)}
                   disabled={submitting}
-                  className="aspect-square bg-white rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:scale-105 active:scale-95 flex flex-col items-center justify-center text-6xl font-bold text-gray-700 hover:bg-blue-50 focus:outline-none focus:ring-4 focus:ring-blue-300 min-h-[200px]"
+                  variant="outline"
+                  className="aspect-square bg-card hover:bg-accent transition-all transform hover:scale-105 active:scale-95 flex flex-col items-center justify-center text-6xl font-bold min-h-[180px] md:min-h-[200px] border-2 hover:border-primary focus:ring-4 focus:ring-ring"
                   aria-label={`Rate ${num} out of 5`}
                 >
                   {num === 5
@@ -203,83 +214,118 @@ export default function KioskPage() {
                     : num === 2
                     ? "😕"
                     : "😢"}
-                  <span className="text-4xl mt-2">{num}</span>
-                </button>
+                  <span className="text-3xl md:text-4xl mt-2">{num}</span>
+                </Button>
               ))}
             </div>
-          </>
-        ) : (
-          <div className="bg-white rounded-2xl shadow-xl p-8 max-w-2xl mx-auto">
-            <h2 className="text-3xl font-bold mb-6 text-gray-800">
-              Tell us more
-            </h2>
-            <div className="space-y-6">
-              <div>
-                <label className="block text-lg font-medium mb-2 text-gray-700">
-                  Name (optional)
-                </label>
-                <input
-                  type="text"
-                  value={feedback.customerName}
-                  onChange={(e) =>
-                    setFeedback({ ...feedback, customerName: e.target.value })
-                  }
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg text-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  maxLength={120}
-                />
-              </div>
-              <div>
-                <label className="block text-lg font-medium mb-2 text-gray-700">
-                  Contact (optional)
-                </label>
-                <input
-                  type="text"
-                  value={feedback.contact}
-                  onChange={(e) =>
-                    setFeedback({ ...feedback, contact: e.target.value })
-                  }
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg text-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  maxLength={160}
-                />
-              </div>
-              <div>
-                <label className="block text-lg font-medium mb-2 text-gray-700">
-                  Comments (optional)
-                </label>
-                <textarea
-                  value={feedback.comment}
-                  onChange={(e) =>
-                    setFeedback({ ...feedback, comment: e.target.value })
-                  }
-                  rows={4}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg text-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  maxLength={1000}
-                />
-              </div>
-              <div className="flex gap-4">
-                <button
-                  onClick={() => {
-                    setShowFeedback(false);
-                    setFeedback({ customerName: "", contact: "", comment: "" });
-                  }}
-                  className="flex-1 px-6 py-4 bg-gray-200 text-gray-800 rounded-lg font-semibold text-lg hover:bg-gray-300 transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSubmitFeedback}
-                  disabled={submitting}
-                  className="flex-1 px-6 py-4 bg-blue-600 text-white rounded-lg font-semibold text-lg hover:bg-blue-700 transition disabled:opacity-50"
-                >
-                  {submitting ? "Submitting..." : "Submit"}
-                </button>
-              </div>
-            </div>
           </div>
+        ) : (
+          <Card className="max-w-2xl mx-auto shadow-lg">
+            <CardHeader>
+              <CardTitle className="text-3xl text-center">
+                Tell us more
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-6">
+                <div className="space-y-2">
+                  <Label htmlFor="customerName" className="text-base">
+                    Name (optional)
+                  </Label>
+                  <Input
+                    id="customerName"
+                    type="text"
+                    value={feedback.customerName}
+                    onChange={(e) =>
+                      setFeedback({ ...feedback, customerName: e.target.value })
+                    }
+                    placeholder="Your name"
+                    className="text-lg"
+                    maxLength={120}
+                    disabled={submitting}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="contact" className="text-base">
+                    Contact (optional)
+                  </Label>
+                  <Input
+                    id="contact"
+                    type="text"
+                    value={feedback.contact}
+                    onChange={(e) =>
+                      setFeedback({ ...feedback, contact: e.target.value })
+                    }
+                    placeholder="Email or phone number"
+                    className="text-lg"
+                    maxLength={160}
+                    disabled={submitting}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="comment" className="text-base">
+                    Comments (optional)
+                  </Label>
+                  <Textarea
+                    id="comment"
+                    value={feedback.comment}
+                    onChange={(e) =>
+                      setFeedback({ ...feedback, comment: e.target.value })
+                    }
+                    placeholder="Share your feedback..."
+                    rows={4}
+                    className="text-base resize-none"
+                    maxLength={1000}
+                    disabled={submitting}
+                  />
+                  <p className="text-xs text-muted-foreground text-right">
+                    {feedback.comment.length}/1000
+                  </p>
+                </div>
+                <div className="flex gap-4 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setShowFeedback(false);
+                      setFeedback({
+                        customerName: "",
+                        contact: "",
+                        comment: "",
+                      });
+                    }}
+                    disabled={submitting}
+                    className="flex-1"
+                    size="lg"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={handleSubmitFeedback}
+                    disabled={submitting}
+                    className="flex-1"
+                    size="lg"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Submitting...
+                      </>
+                    ) : (
+                      "Submit"
+                    )}
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         )}
         {queuedRatings.length > 0 && (
-          <div className="mt-8 text-center text-sm text-gray-600">
-            {queuedRatings.length} rating(s) queued for submission
+          <div className="mt-8 text-center">
+            <Badge variant="secondary" className="text-sm">
+              {queuedRatings.length} rating
+              {queuedRatings.length !== 1 ? "s" : ""} queued for submission
+            </Badge>
           </div>
         )}
       </div>

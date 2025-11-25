@@ -1,0 +1,689 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
+import { AdminLayout } from "@/components/layout/admin-layout";
+import { PageHeader } from "@/components/layout/page-header";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Plus, Building2, Edit, Copy, Check, Eye, EyeOff } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+
+interface Vendor {
+  id: number;
+  name: string;
+  slug: string;
+  maxLocations: number | null;
+  maxDevices: number | null;
+  createdAt: string;
+  updatedAt: string;
+  vendorAdmin?: {
+    id: number;
+    name: string | null;
+    email: string;
+  } | null;
+}
+
+export default function SuperAdminVendorsPage() {
+  const { data: session, status } = useSession();
+  const router = useRouter();
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingVendor, setEditingVendor] = useState<Vendor | null>(null);
+  const [formData, setFormData] = useState({
+    name: "",
+    slug: "",
+    maxLocations: "" as string | number,
+    maxDevices: "" as string | number,
+    userOption: "new" as "new" | "existing",
+    existingUserId: "" as string | number,
+    vendorAdminUserId: "" as string | number,
+  });
+  const [users, setUsers] = useState<
+    Array<{ id: number; name: string | null; email: string }>
+  >([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [createdAdminUser, setCreatedAdminUser] = useState<{
+    name: string;
+    email: string;
+    password?: string;
+    role: string;
+    existingUser?: boolean;
+  } | null>(null);
+  const [isCredentialsDialogOpen, setIsCredentialsDialogOpen] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    if (status === "unauthenticated") {
+      router.push("/admin/login");
+    }
+    if (status === "authenticated" && session?.user?.role !== "super_admin") {
+      router.push("/admin/dashboard");
+    }
+  }, [session, status, router]);
+
+  useEffect(() => {
+    if (session?.user?.role === "super_admin") {
+      fetchVendors();
+      fetchUsers();
+    }
+  }, [session]);
+
+  const fetchUsers = async () => {
+    setLoadingUsers(true);
+    try {
+      const res = await fetch("/api/super-admin/users");
+      if (res.ok) {
+        const data = await res.json();
+        setUsers(Array.isArray(data) ? data : []);
+      }
+    } catch (error) {
+      console.error("Failed to fetch users:", error);
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
+
+  const fetchVendors = async () => {
+    try {
+      const res = await fetch("/api/vendors");
+      if (res.ok) {
+        const data = await res.json();
+        setVendors(Array.isArray(data) ? data : []);
+      }
+    } catch (error) {
+      console.error("Failed to fetch vendors:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOpenDialog = (vendor?: Vendor) => {
+    if (vendor) {
+      setEditingVendor(vendor);
+      setFormData({
+        name: vendor.name,
+        slug: vendor.slug,
+        maxLocations: vendor.maxLocations ?? "",
+        maxDevices: vendor.maxDevices ?? "",
+        userOption: "new",
+        existingUserId: "",
+        vendorAdminUserId: vendor.vendorAdmin?.id ?? "",
+      });
+    } else {
+      setEditingVendor(null);
+      setFormData({
+        name: "",
+        slug: "",
+        maxLocations: "",
+        maxDevices: "",
+        userOption: "new",
+        existingUserId: "",
+        vendorAdminUserId: "",
+      });
+    }
+    setIsDialogOpen(true);
+  };
+
+  const handleCloseDialog = () => {
+    setIsDialogOpen(false);
+    setEditingVendor(null);
+    setFormData({
+      name: "",
+      slug: "",
+      maxLocations: "",
+      maxDevices: "",
+      userOption: "new",
+      existingUserId: "",
+      vendorAdminUserId: "",
+    });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    // Validate existing user selection
+    if (
+      !editingVendor &&
+      formData.userOption === "existing" &&
+      !formData.existingUserId
+    ) {
+      alert("Please select an existing user");
+      return;
+    }
+
+    try {
+      const url = "/api/vendors";
+      const method = editingVendor ? "PUT" : "POST";
+      const body = {
+        ...(editingVendor ? { id: editingVendor.id } : {}),
+        name: formData.name,
+        slug: formData.slug,
+        maxLocations:
+          formData.maxLocations === "" ? null : Number(formData.maxLocations),
+        maxDevices:
+          formData.maxDevices === "" ? null : Number(formData.maxDevices),
+        ...(!editingVendor
+          ? {
+              userOption: formData.userOption,
+              existingUserId:
+                formData.userOption === "existing" && formData.existingUserId
+                  ? Number(formData.existingUserId)
+                  : undefined,
+            }
+          : {}),
+        ...(editingVendor && formData.vendorAdminUserId
+          ? {
+              vendorAdminUserId: Number(formData.vendorAdminUserId),
+            }
+          : {}),
+      };
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        await fetchVendors();
+        handleCloseDialog();
+
+        // If creating a new vendor, show admin user credentials
+        if (!editingVendor && data.adminUser) {
+          setCreatedAdminUser(data.adminUser);
+          setIsCredentialsDialogOpen(true);
+        }
+      } else {
+        const error = await res.json();
+        alert(error.error || "Failed to save vendor");
+      }
+    } catch (error) {
+      console.error("Failed to save vendor:", error);
+      alert("Failed to save vendor");
+    }
+  };
+
+  const generateSlug = (name: string) => {
+    return name
+      .toLowerCase()
+      .trim()
+      .replace(/[^\w\s-]/g, "")
+      .replace(/[\s_-]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  };
+
+  const handleNameChange = (name: string) => {
+    setFormData({
+      ...formData,
+      name,
+      slug: editingVendor ? formData.slug : generateSlug(name),
+    });
+  };
+
+  // Copy button component
+  const CopyButton = ({ value }: { value: string }) => {
+    const [copied, setCopied] = useState(false);
+
+    const handleCopy = async () => {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    };
+
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={handleCopy}
+        className="h-9 w-9 p-0"
+      >
+        {copied ? (
+          <Check className="h-4 w-4 text-green-600" />
+        ) : (
+          <Copy className="h-4 w-4" />
+        )}
+      </Button>
+    );
+  };
+
+  if (status === "loading" || loading) {
+    return (
+      <AdminLayout>
+        <PageHeader title="Vendor Management" />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+          <p>Loading...</p>
+        </div>
+      </AdminLayout>
+    );
+  }
+
+  if (session?.user?.role !== "super_admin") {
+    return null;
+  }
+
+  return (
+    <AdminLayout>
+      <PageHeader title="Vendor Management" />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+        <div className="flex justify-between items-center mb-6">
+          <p className="text-muted-foreground">
+            Manage vendors and their associated locations, devices, and ratings.
+          </p>
+          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+            <DialogTrigger asChild>
+              <Button onClick={() => handleOpenDialog()}>
+                <Plus className="h-4 w-4 mr-2" />
+                Add Vendor
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <form onSubmit={handleSubmit}>
+                <DialogHeader>
+                  <DialogTitle>
+                    {editingVendor ? "Edit Vendor" : "Create Vendor"}
+                  </DialogTitle>
+                  <DialogDescription>
+                    {editingVendor
+                      ? "Update vendor information."
+                      : "Create a new vendor to organize locations and devices."}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="name">Name</Label>
+                    <Input
+                      id="name"
+                      value={formData.name}
+                      onChange={(e) => handleNameChange(e.target.value)}
+                      placeholder="Vendor name"
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="slug">Slug</Label>
+                    <Input
+                      id="slug"
+                      value={formData.slug}
+                      onChange={(e) =>
+                        setFormData({ ...formData, slug: e.target.value })
+                      }
+                      placeholder="vendor-slug"
+                      pattern="^[a-z0-9-]+$"
+                      required
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Lowercase letters, numbers, and hyphens only
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="maxLocations">Max Locations</Label>
+                    <Input
+                      id="maxLocations"
+                      type="number"
+                      min="1"
+                      value={formData.maxLocations}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          maxLocations: e.target.value || "",
+                        })
+                      }
+                      placeholder="Unlimited (leave empty)"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Maximum number of locations this vendor can manage. Leave
+                      empty for unlimited.
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="maxDevices">Max Devices</Label>
+                    <Input
+                      id="maxDevices"
+                      type="number"
+                      min="1"
+                      value={formData.maxDevices}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          maxDevices: e.target.value || "",
+                        })
+                      }
+                      placeholder="Unlimited (leave empty)"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Maximum number of devices this vendor can manage. Leave
+                      empty for unlimited.
+                    </p>
+                  </div>
+                  {editingVendor && (
+                    <div className="grid gap-2">
+                      <Label htmlFor="vendorAdminUserId">Vendor Admin</Label>
+                      <Select
+                        value={
+                          formData.vendorAdminUserId
+                            ? formData.vendorAdminUserId.toString()
+                            : "none"
+                        }
+                        onValueChange={(value) =>
+                          setFormData({
+                            ...formData,
+                            vendorAdminUserId:
+                              value === "none" ? "" : Number(value),
+                          })
+                        }
+                        disabled={loadingUsers}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select vendor admin" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">None</SelectItem>
+                          {users.map((user) => (
+                            <SelectItem
+                              key={user.id}
+                              value={user.id.toString()}
+                            >
+                              {user.name || user.email} ({user.email})
+                              {user.role && ` - ${user.role}`}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        Select a user to assign as vendor admin for this vendor.
+                      </p>
+                    </div>
+                  )}
+                  {!editingVendor && (
+                    <>
+                      <div className="grid gap-2">
+                        <Label htmlFor="userOption">Admin User</Label>
+                        <Select
+                          value={formData.userOption}
+                          onValueChange={(value: "new" | "existing") =>
+                            setFormData({
+                              ...formData,
+                              userOption: value,
+                              existingUserId:
+                                value === "new" ? "" : formData.existingUserId,
+                            })
+                          }
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="new">Create New User</SelectItem>
+                            <SelectItem value="existing">
+                              Use Existing User
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                          Choose to create a new vendor admin user or associate
+                          an existing user with this vendor.
+                        </p>
+                      </div>
+                      {formData.userOption === "existing" && (
+                        <div className="grid gap-2">
+                          <Label htmlFor="existingUserId">Select User</Label>
+                          <Select
+                            value={formData.existingUserId.toString()}
+                            onValueChange={(value) =>
+                              setFormData({
+                                ...formData,
+                                existingUserId: value ? Number(value) : "",
+                              })
+                            }
+                            disabled={loadingUsers}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select a user" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {users.map((user) => (
+                                <SelectItem
+                                  key={user.id}
+                                  value={user.id.toString()}
+                                >
+                                  {user.name || user.email} ({user.email})
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          {users.length === 0 && !loadingUsers && (
+                            <p className="text-xs text-muted-foreground">
+                              No users available. Create a new user instead.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleCloseDialog}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit">
+                    {editingVendor ? "Update" : "Create"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+
+          {/* Credentials Dialog */}
+          <Dialog
+            open={isCredentialsDialogOpen}
+            onOpenChange={setIsCredentialsDialogOpen}
+          >
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Vendor Admin User Created</DialogTitle>
+                <DialogDescription>
+                  A vendor admin user has been created. Please save these
+                  credentials securely.
+                </DialogDescription>
+              </DialogHeader>
+              {createdAdminUser && (
+                <div className="space-y-4 py-4">
+                  <div className="grid gap-2">
+                    <Label className="text-sm font-medium">Name</Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        value={createdAdminUser.name}
+                        readOnly
+                        className="font-mono text-sm"
+                      />
+                      <CopyButton value={createdAdminUser.name} />
+                    </div>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label className="text-sm font-medium">Email</Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        value={createdAdminUser.email}
+                        readOnly
+                        className="font-mono text-sm"
+                      />
+                      <CopyButton value={createdAdminUser.email} />
+                    </div>
+                  </div>
+                  {createdAdminUser.password && (
+                    <div className="grid gap-2">
+                      <Label className="text-sm font-medium">Password</Label>
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <Input
+                            value={createdAdminUser.password}
+                            readOnly
+                            type={showPassword ? "text" : "password"}
+                            className="font-mono text-sm pr-10"
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+                            onClick={() => setShowPassword(!showPassword)}
+                          >
+                            {showPassword ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </div>
+                        <CopyButton value={createdAdminUser.password} />
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        This password is only shown once. Please save it
+                        securely.
+                      </p>
+                    </div>
+                  )}
+                  {createdAdminUser.existingUser && (
+                    <div className="rounded-md bg-muted p-3">
+                      <p className="text-sm text-muted-foreground">
+                        This user has been associated with the vendor. No
+                        password is needed as the user already exists.
+                      </p>
+                    </div>
+                  )}
+                  <div className="grid gap-2">
+                    <Label className="text-sm font-medium">Role</Label>
+                    <Input
+                      value={createdAdminUser.role}
+                      readOnly
+                      className="font-mono text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+              <DialogFooter>
+                <Button onClick={() => setIsCredentialsDialogOpen(false)}>
+                  Close
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[...Array(6)].map((_, i) => (
+              <Skeleton key={i} className="h-32" />
+            ))}
+          </div>
+        ) : vendors.length === 0 ? (
+          <Card>
+            <CardContent className="py-12 text-center">
+              <Building2 className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+              <p className="text-muted-foreground">No vendors found</p>
+              <Button className="mt-4" onClick={() => handleOpenDialog()}>
+                <Plus className="h-4 w-4 mr-2" />
+                Create First Vendor
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {vendors.map((vendor) => (
+              <Card key={vendor.id}>
+                <CardHeader>
+                  <CardTitle className="flex items-center justify-between">
+                    <span>{vendor.name}</span>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleOpenDialog(vendor)}
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-2">
+                    <div>
+                      <p className="text-sm text-muted-foreground">Slug</p>
+                      <p className="font-mono text-sm">{vendor.slug}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted-foreground">
+                        Max Locations
+                      </p>
+                      <p className="text-sm font-medium">
+                        {vendor.maxLocations === null
+                          ? "Unlimited"
+                          : vendor.maxLocations}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted-foreground">
+                        Max Devices
+                      </p>
+                      <p className="text-sm font-medium">
+                        {vendor.maxDevices === null
+                          ? "Unlimited"
+                          : vendor.maxDevices}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted-foreground">Created</p>
+                      <p className="text-sm">
+                        {new Date(vendor.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    {vendor.vendorAdmin && (
+                      <div>
+                        <p className="text-sm text-muted-foreground">
+                          Vendor Admin
+                        </p>
+                        <p className="text-sm font-medium">
+                          {vendor.vendorAdmin.name || vendor.vendorAdmin.email}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {vendor.vendorAdmin.email}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+    </AdminLayout>
+  );
+}

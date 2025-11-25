@@ -1,9 +1,17 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useRef,
+} from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { AdminLayout } from "@/components/layout/admin-layout";
 import { PageHeader } from "@/components/layout/page-header";
+import { useVendor } from "@/components/providers/vendor-context";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -33,24 +41,79 @@ interface LocationWithChildren extends Location {
 }
 
 export default function LocationsPage() {
+  const { selectedVendor } = useVendor();
+  const { data: session } = useSession();
   const [locations, setLocations] = useState<Location[]>([]);
   const [loading, setLoading] = useState(true);
+  const lastFetchedVendorRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    fetchLocations();
-  }, []);
+  const fetchLocations = useCallback(async () => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
 
-  const fetchLocations = async () => {
+    if (!sessionVendorId) {
+      setLocations([]);
+      setLoading(false);
+      return;
+    }
+
     try {
+      setLoading(true);
       const res = await fetch("/api/locations");
       const data = await res.json();
-      setLocations(data);
+      if (res.ok && Array.isArray(data)) {
+        setLocations(data);
+      } else {
+        console.error(
+          "Failed to fetch locations:",
+          data.error || "Unknown error"
+        );
+        setLocations([]);
+      }
     } catch (error) {
       console.error("Failed to fetch locations:", error);
+      setLocations([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [session?.user?.selectedVendorId]);
+
+  // Clear data immediately when client-side vendor changes (for UX)
+  useEffect(() => {
+    if (selectedVendor?.id) {
+      const sessionVendorId = session?.user?.selectedVendorId
+        ? parseInt(session.user.selectedVendorId)
+        : null;
+
+      // If client vendor doesn't match session vendor yet, we're in transition
+      if (sessionVendorId !== selectedVendor.id) {
+        setLocations([]);
+        setLoading(true);
+      }
+    }
+  }, [selectedVendor?.id, session?.user?.selectedVendorId]);
+
+  // Fetch data when session's selectedVendorId changes (after sync is complete)
+  useEffect(() => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
+
+    if (!sessionVendorId) {
+      // No vendor in session, clear everything
+      lastFetchedVendorRef.current = null;
+      setLocations([]);
+      setLoading(false);
+      return;
+    }
+
+    // Only fetch if the session vendor changed
+    if (sessionVendorId !== lastFetchedVendorRef.current) {
+      lastFetchedVendorRef.current = sessionVendorId;
+      fetchLocations();
+    }
+  }, [session?.user?.selectedVendorId, fetchLocations]);
 
   // Build tree structure from flat list
   const locationTree = useMemo(() => {

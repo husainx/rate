@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { devices } from "@/lib/db/schema";
+import { devices, locations, vendors, userVendors } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { eq, and, inArray, count } from "drizzle-orm";
 import { generatePairingPin } from "@/lib/utils";
 import { randomUUID } from "crypto";
 
@@ -19,14 +19,106 @@ const updateDeviceSchema = z.object({
   active: z.boolean().optional(),
 });
 
-// GET - List all devices (admin only)
-export async function GET() {
+// Helper function to get and validate selected vendor ID from session
+async function getSelectedVendorId(session: any): Promise<{ vendorId: number | null; error?: string }> {
+  const isSuperAdmin = session.user.role === "super_admin";
+  const isVendorAdmin = session.user.role === "vendor_admin";
+  const isUser = session.user.role === "user";
+  const userId = parseInt(session.user.id);
+
+  // Get selected vendor ID from session (set via JWT)
+  let selectedVendorId: number | null = null;
+
+  if (session.user.selectedVendorId) {
+    selectedVendorId = parseInt(session.user.selectedVendorId);
+  } else if (session.user.vendorId) {
+    // Fallback to primary vendorId if selectedVendorId is not set
+    selectedVendorId = parseInt(session.user.vendorId);
+  }
+
+  if (!selectedVendorId) {
+    return { vendorId: null, error: "No vendor selected. Please select a vendor first." };
+  }
+
+  // Verify user has access to the selected vendor
+  if (isSuperAdmin) {
+    // Super admin can access any vendor
+    return { vendorId: selectedVendorId };
+  } else if (isVendorAdmin || isUser) {
+    // Check if user has access to this vendor via userVendors junction table
+    const userVendorAssociation = await db.query.userVendors.findFirst({
+      where: and(
+        eq(userVendors.userId, userId),
+        eq(userVendors.vendorId, selectedVendorId)
+      ),
+    });
+
+    // Also check if user's primary vendorId matches
+    const userPrimaryVendorId = session.user.vendorId ? parseInt(session.user.vendorId) : null;
+    const hasAccess = userVendorAssociation !== undefined || userPrimaryVendorId === selectedVendorId;
+
+    if (!hasAccess) {
+      return { vendorId: null, error: "You do not have access to the selected vendor" };
+    }
+
+    return { vendorId: selectedVendorId };
+  } else {
+    // Regular admin - can only access their own vendor
+    const userVendorId = session.user.vendorId ? parseInt(session.user.vendorId) : null;
+    if (userVendorId !== selectedVendorId) {
+      return { vendorId: null, error: "You can only access your own vendor" };
+    }
+    return { vendorId: selectedVendorId };
+  }
+}
+
+// GET - List all devices (admin only, filtered by vendor)
+export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const isSuperAdmin = session.user.role === "super_admin";
+
+  // For super admin, return all devices if no selected vendor
+  if (isSuperAdmin && !session.user.selectedVendorId) {
+    const allDevices = await db.query.devices.findMany({
+      with: {
+        location: {
+          with: {
+            vendor: true,
+          },
+        },
+      },
+    });
+    return NextResponse.json(allDevices);
+  }
+
+  // Get and validate selected vendor ID
+  const { vendorId, error } = await getSelectedVendorId(session);
+
+  if (error) {
+    return NextResponse.json({ error }, { status: 403 });
+  }
+
+  if (!vendorId) {
+    return NextResponse.json([]);
+  }
+
+  // Get all locations for this vendor first
+  const vendorLocations = await db.query.locations.findMany({
+    where: eq(locations.vendorId, vendorId),
+  });
+  const locationIds = vendorLocations.map(loc => loc.id);
+
+  if (locationIds.length === 0) {
+    return NextResponse.json([]);
+  }
+
+  // Get devices for vendor locations using inArray
   const allDevices = await db.query.devices.findMany({
+    where: inArray(devices.locationId, locationIds),
     with: {
       location: true,
     },
@@ -42,9 +134,70 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const parsed = createDeviceSchema.safeParse(await req.json());
+  let body;
+  try {
+    body = await req.json();
+  } catch (error) {
+    return NextResponse.json({ error: "Invalid JSON in request body" }, { status: 400 });
+  }
+
+  const parsed = createDeviceSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid payload" }, { status: 422 });
+  }
+
+  // Verify location exists
+  const location = await db.query.locations.findFirst({
+    where: eq(locations.id, parsed.data.locationId),
+  });
+  if (!location) {
+    return NextResponse.json({ error: "Location not found" }, { status: 404 });
+  }
+
+  // Get and validate selected vendor ID from session
+  const { vendorId: selectedVendorId, error: vendorError } = await getSelectedVendorId(session);
+
+  if (vendorError) {
+    return NextResponse.json({ error: vendorError }, { status: 403 });
+  }
+
+  // Verify location belongs to the selected vendor
+  if (location.vendorId !== selectedVendorId) {
+    return NextResponse.json({
+      error: "Location does not belong to the selected vendor"
+    }, { status: 403 });
+  }
+
+  const vendorId = selectedVendorId;
+
+  // Check maxDevices limit
+  if (!vendorId) {
+    return NextResponse.json({ error: "Invalid vendor" }, { status: 400 });
+  }
+
+  const vendor = await db.query.vendors.findFirst({
+    where: eq(vendors.id, vendorId),
+  });
+  if (vendor?.maxDevices !== null && vendor?.maxDevices !== undefined) {
+    // Get all locations for this vendor
+    const vendorLocations = await db.query.locations.findMany({
+      where: eq(locations.vendorId, vendorId),
+    });
+    const locationIds = vendorLocations.map(loc => loc.id);
+
+    if (locationIds.length > 0) {
+      const [deviceCountResult] = await db
+        .select({ count: count() })
+        .from(devices)
+        .where(inArray(devices.locationId, locationIds));
+      const currentDeviceCount = deviceCountResult?.count || 0;
+      if (currentDeviceCount >= vendor.maxDevices) {
+        return NextResponse.json(
+          { error: `Maximum device limit reached (${vendor.maxDevices}). Cannot create more devices.` },
+          { status: 403 }
+        );
+      }
+    }
   }
 
   const pairingCode = Math.random().toString(36).substring(2, 12).toUpperCase();
@@ -55,6 +208,7 @@ export async function POST(req: Request) {
   const [device] = await db
     .insert(devices)
     .values({
+      vendorId: vendorId,
       locationId: parsed.data.locationId,
       label: parsed.data.label,
       pairingCode,
@@ -82,12 +236,56 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const parsed = updateDeviceSchema.safeParse(await req.json());
+  let body;
+  try {
+    body = await req.json();
+  } catch (error) {
+    return NextResponse.json({ error: "Invalid JSON in request body" }, { status: 400 });
+  }
+
+  const parsed = updateDeviceSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid payload" }, { status: 422 });
   }
 
   const { id, ...updates } = parsed.data;
+
+  // Verify device exists
+  const device = await db.query.devices.findFirst({
+    where: eq(devices.id, id),
+    with: {
+      location: true,
+    },
+  });
+  if (!device || !device.location) {
+    return NextResponse.json({ error: "Device not found" }, { status: 404 });
+  }
+
+  // Get and validate selected vendor ID from session
+  const { vendorId: selectedVendorId, error: vendorError } = await getSelectedVendorId(session);
+
+  if (vendorError) {
+    return NextResponse.json({ error: vendorError }, { status: 403 });
+  }
+
+  // Verify device belongs to a location owned by the selected vendor
+  if ((device.location as any).vendorId !== selectedVendorId) {
+    return NextResponse.json({
+      error: "Device does not belong to the selected vendor"
+    }, { status: 403 });
+  }
+
+  // If locationId is being updated, verify the new location belongs to the same vendor
+  if (updates.locationId !== undefined) {
+    const newLocation = await db.query.locations.findFirst({
+      where: eq(locations.id, updates.locationId),
+    });
+    if (!newLocation || newLocation.vendorId !== selectedVendorId) {
+      return NextResponse.json({
+        error: "Location does not belong to the selected vendor"
+      }, { status: 403 });
+    }
+  }
 
   const [updated] = await db
     .update(devices)
