@@ -296,19 +296,19 @@ export default function LocationTypesPage() {
           </Dialog>
         }
       />
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+      <div className="px-6 py-6">
         {error && !showAddDialog && (
           <div className="mb-4 bg-destructive/10 border border-destructive text-destructive px-4 py-3 rounded-md text-sm">
             {error}
           </div>
         )}
-        <Card>
-          <CardHeader>
+        <Card className="border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>All Location Types</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-0">
             {loading ? (
-              <div className="space-y-2">
+              <div className="space-y-2 p-6">
                 <Skeleton className="h-10 w-full" />
                 <Skeleton className="h-10 w-full" />
                 <Skeleton className="h-10 w-full" />
@@ -316,7 +316,7 @@ export default function LocationTypesPage() {
             ) : (
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="border-b border-border">
                     <TableHead>Name</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -326,14 +326,14 @@ export default function LocationTypesPage() {
                     <TableRow>
                       <TableCell
                         colSpan={2}
-                        className="text-center text-muted-foreground"
+                        className="text-center text-muted-foreground py-8"
                       >
                         No location types found
                       </TableCell>
                     </TableRow>
                   ) : (
                     types.map((type) => (
-                      <TableRow key={type.id}>
+                      <TableRow key={type.id} className="border-b border-border hover:bg-muted/50">
                         <TableCell className="font-medium">
                           {editingId === type.id ? (
                             <Input
@@ -362,6 +362,7 @@ export default function LocationTypesPage() {
                                 size="sm"
                                 variant="outline"
                                 onClick={cancelEdit}
+                                className="border-border"
                               >
                                 Cancel
                               </Button>
@@ -370,16 +371,17 @@ export default function LocationTypesPage() {
                             <div className="flex justify-end gap-2">
                               <Button
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
                                 onClick={() => startEdit(type)}
+                                className="border-border"
                               >
                                 Edit
                               </Button>
                               <Button
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
                                 onClick={() => handleDelete(type.id)}
-                                className="text-destructive hover:text-destructive"
+                                className="border-border text-destructive hover:text-destructive hover:bg-destructive/10"
                               >
                                 Delete
                               </Button>

@@ -57,6 +57,34 @@
       "when": 1764066415703,
       "tag": "0008_charming_charles_xavier",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1764068000000,
+      "tag": "0009_add_device_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1764093214999,
+      "tag": "0009_chemical_lily_hollister",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1764093662689,
+      "tag": "0010_narrow_edwin_jarvis",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1764094340204,
+      "tag": "0011_elite_magik",
+      "breakpoints": true
     }
   ]
 }

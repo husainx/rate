@@ -5,6 +5,8 @@ export interface Vendor {
   id: number;
   name: string;
   slug: string;
+  maxLocations?: number | null;
+  maxDevices?: number | null;
 }
 
 interface VendorState {

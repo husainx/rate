@@ -319,7 +319,7 @@ export default function DashboardPage() {
   return (
     <AdminLayout>
       <PageHeader title="Dashboard" />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+      <div className="px-6 py-6">
         {loading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
             {[...Array(4)].map((_, i) => (
@@ -355,8 +355,8 @@ export default function DashboardPage() {
         {!loading && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
             {/* Ratings Over Time */}
-            <Card>
-              <CardHeader>
+            <Card className="border border-border">
+              <CardHeader className="border-b border-border">
                 <CardTitle>Ratings Over Time (Last 30 Days)</CardTitle>
               </CardHeader>
               <CardContent>
@@ -385,8 +385,8 @@ export default function DashboardPage() {
             </Card>
 
             {/* Score Distribution */}
-            <Card>
-              <CardHeader>
+            <Card className="border border-border">
+              <CardHeader className="border-b border-border">
                 <CardTitle>Score Distribution</CardTitle>
               </CardHeader>
               <CardContent>
@@ -409,8 +409,8 @@ export default function DashboardPage() {
             </Card>
 
             {/* Average Score Trend */}
-            <Card>
-              <CardHeader>
+            <Card className="border border-border">
+              <CardHeader className="border-b border-border">
                 <CardTitle>Average Score Trend (Last 30 Days)</CardTitle>
               </CardHeader>
               <CardContent>
@@ -441,8 +441,8 @@ export default function DashboardPage() {
             </Card>
 
             {/* Ratings by Location - Pie Chart */}
-            <Card>
-              <CardHeader>
+            <Card className="border border-border">
+              <CardHeader className="border-b border-border">
                 <CardTitle>Ratings by Location</CardTitle>
               </CardHeader>
               <CardContent>
@@ -482,8 +482,8 @@ export default function DashboardPage() {
             </Card>
 
             {/* Ratings by Location - Bar Chart */}
-            <Card className="lg:col-span-2">
-              <CardHeader>
+            <Card className="lg:col-span-2 border border-border">
+              <CardHeader className="border-b border-border">
                 <CardTitle>Top Locations by Rating Count</CardTitle>
               </CardHeader>
               <CardContent>
@@ -506,8 +506,8 @@ export default function DashboardPage() {
             </Card>
 
             {/* Parent Locations Comparison */}
-            <Card className="lg:col-span-2">
-              <CardHeader>
+            <Card className="lg:col-span-2 border border-border">
+              <CardHeader className="border-b border-border">
                 <CardTitle>Parent Locations Comparison</CardTitle>
               </CardHeader>
               <CardContent>
@@ -549,8 +549,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <Card>
-          <CardHeader>
+        <Card className="border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>Quick Actions</CardTitle>
           </CardHeader>
           <CardContent>
@@ -567,7 +567,7 @@ export default function DashboardPage() {
                   Add Location
                 </Link>
               </Button>
-              <Button asChild variant="outline">
+              <Button asChild variant="outline" className="border-border">
                 <Link href="/admin/ratings">
                   <Star className="h-4 w-4 mr-2" />
                   View All Ratings

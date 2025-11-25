@@ -140,7 +140,7 @@ export default function SuperAdminLocationsPage() {
     const indent = depth * 24; // 24px per level
     return (
       <>
-        <TableRow key={location.id}>
+        <TableRow key={location.id} className="border-b border-border hover:bg-muted/50">
           <TableCell
             className="font-medium"
             style={{ paddingLeft: `${24 + indent}px` }}
@@ -158,7 +158,7 @@ export default function SuperAdminLocationsPage() {
             </span>
           </TableCell>
           <TableCell className="text-right">
-            <Button variant="outline" size="sm" asChild>
+            <Button variant="outline" size="sm" asChild className="border-border">
               <Link href={`/admin/locations/edit/${location.id}`}>
                 <Edit className="h-4 w-4 mr-2" />
                 Edit
@@ -175,7 +175,7 @@ export default function SuperAdminLocationsPage() {
     return (
       <AdminLayout>
         <PageHeader title="Vendor Locations" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+        <div className="px-6 py-6">
           <p>Loading...</p>
         </div>
       </AdminLayout>
@@ -189,10 +189,10 @@ export default function SuperAdminLocationsPage() {
   return (
     <AdminLayout>
       <PageHeader title="Vendor Locations" />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+      <div className="px-6 py-6">
         {/* Vendor Selection */}
-        <Card className="mb-6">
-          <CardHeader>
+        <Card className="mb-6 border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>Select Vendor</CardTitle>
           </CardHeader>
           <CardContent>
@@ -220,7 +220,7 @@ export default function SuperAdminLocationsPage() {
         </Card>
 
         {!selectedVendor ? (
-          <Card>
+          <Card className="border border-border">
             <CardContent className="py-12 text-center">
               <AlertCircle className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
               <p className="text-muted-foreground">
@@ -229,8 +229,8 @@ export default function SuperAdminLocationsPage() {
             </CardContent>
           </Card>
         ) : (
-          <Card>
-            <CardHeader>
+          <Card className="border border-border">
+            <CardHeader className="border-b border-border">
               <CardTitle>{selectedVendor.name} - Locations</CardTitle>
             </CardHeader>
             <CardContent>
@@ -243,7 +243,7 @@ export default function SuperAdminLocationsPage() {
               ) : (
                 <Table>
                   <TableHeader>
-                    <TableRow>
+                    <TableRow className="border-b border-border">
                       <TableHead>Name</TableHead>
                       <TableHead>Type</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
@@ -254,7 +254,7 @@ export default function SuperAdminLocationsPage() {
                       <TableRow>
                         <TableCell
                           colSpan={3}
-                          className="text-center text-muted-foreground"
+                          className="text-center text-muted-foreground py-8"
                         >
                           No locations found for this vendor
                         </TableCell>

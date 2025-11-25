@@ -16,7 +16,7 @@ export function PageHeader({
   action,
 }: PageHeaderProps) {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div className="px-6 py-6 border-b border-border">
       <div className="flex justify-between items-center">
         <div className="flex items-center gap-4">
           {backHref && (
@@ -27,7 +27,7 @@ export function PageHeader({
               </Link>
             </Button>
           )}
-          <h1 className="text-2xl font-bold">{title}</h1>
+          <h1 className="text-2xl font-semibold">{title}</h1>
         </div>
         {action && <div>{action}</div>}
       </div>

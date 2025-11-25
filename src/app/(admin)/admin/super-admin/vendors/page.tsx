@@ -25,8 +25,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Plus, Building2, Edit, Copy, Check, Eye, EyeOff } from "lucide-react";
+import { Plus, Building2, Edit, Copy, Check, Eye, EyeOff, Upload, Loader2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import Image from "next/image";
+import { useRef } from "react";
 
 interface Vendor {
   id: number;
@@ -34,6 +36,7 @@ interface Vendor {
   slug: string;
   maxLocations: number | null;
   maxDevices: number | null;
+  logoUrl: string | null;
   createdAt: string;
   updatedAt: string;
   vendorAdmin?: {
@@ -60,7 +63,7 @@ export default function SuperAdminVendorsPage() {
     vendorAdminUserId: "" as string | number,
   });
   const [users, setUsers] = useState<
-    Array<{ id: number; name: string | null; email: string }>
+    Array<{ id: number; name: string | null; email: string; role?: string }>
   >([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [createdAdminUser, setCreatedAdminUser] = useState<{
@@ -72,6 +75,8 @@ export default function SuperAdminVendorsPage() {
   } | null>(null);
   const [isCredentialsDialogOpen, setIsCredentialsDialogOpen] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState<number | null>(null);
+  const fileInputRefs = useRef<{ [key: number]: HTMLInputElement | null }>({});
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -242,6 +247,44 @@ export default function SuperAdminVendorsPage() {
     });
   };
 
+  const handleLogoUpload = async (vendorId: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingLogo(vendorId);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("vendorId", vendorId.toString());
+
+      const res = await fetch("/api/vendors", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        // Update the vendor in the list
+        setVendors((prev) =>
+          prev.map((v) =>
+            v.id === vendorId ? { ...v, logoUrl: data.logoUrl } : v
+          )
+        );
+      } else {
+        const error = await res.json();
+        alert(error.error || "Failed to upload logo");
+      }
+    } catch (error) {
+      console.error("Failed to upload logo:", error);
+      alert("Failed to upload logo");
+    } finally {
+      setUploadingLogo(null);
+      if (fileInputRefs.current[vendorId]) {
+        fileInputRefs.current[vendorId]!.value = "";
+      }
+    }
+  };
+
   // Copy button component
   const CopyButton = ({ value }: { value: string }) => {
     const [copied, setCopied] = useState(false);
@@ -258,7 +301,7 @@ export default function SuperAdminVendorsPage() {
         variant="outline"
         size="sm"
         onClick={handleCopy}
-        className="h-9 w-9 p-0"
+        className="h-9 w-9 p-0 border-border"
       >
         {copied ? (
           <Check className="h-4 w-4 text-green-600" />
@@ -273,7 +316,7 @@ export default function SuperAdminVendorsPage() {
     return (
       <AdminLayout>
         <PageHeader title="Vendor Management" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+        <div className="px-6 py-6">
           <p>Loading...</p>
         </div>
       </AdminLayout>
@@ -287,7 +330,7 @@ export default function SuperAdminVendorsPage() {
   return (
     <AdminLayout>
       <PageHeader title="Vendor Management" />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+      <div className="px-6 py-6">
         <div className="flex justify-between items-center mb-6">
           <p className="text-muted-foreground">
             Manage vendors and their associated locations, devices, and ratings.
@@ -489,6 +532,7 @@ export default function SuperAdminVendorsPage() {
                     type="button"
                     variant="outline"
                     onClick={handleCloseDialog}
+                    className="border-border"
                   >
                     Cancel
                   </Button>
@@ -604,7 +648,7 @@ export default function SuperAdminVendorsPage() {
             ))}
           </div>
         ) : vendors.length === 0 ? (
-          <Card>
+          <Card className="border border-border">
             <CardContent className="py-12 text-center">
               <Building2 className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
               <p className="text-muted-foreground">No vendors found</p>
@@ -617,8 +661,8 @@ export default function SuperAdminVendorsPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {vendors.map((vendor) => (
-              <Card key={vendor.id}>
-                <CardHeader>
+              <Card key={vendor.id} className="border border-border">
+                <CardHeader className="border-b border-border">
                   <CardTitle className="flex items-center justify-between">
                     <span>{vendor.name}</span>
                     <div className="flex gap-2">
@@ -633,7 +677,59 @@ export default function SuperAdminVendorsPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-2">
+                  <div className="space-y-4">
+                    {/* Logo Section */}
+                    <div className="space-y-2">
+                      <Label className="text-sm">Logo</Label>
+                      <div className="flex items-center gap-4">
+                        <div className="relative w-20 h-20 rounded-lg overflow-hidden bg-muted border-2 border-border flex items-center justify-center">
+                          {vendor.logoUrl ? (
+                            <Image
+                              src={vendor.logoUrl}
+                              alt={vendor.name}
+                              fill
+                              className="object-cover"
+                            />
+                          ) : (
+                            <Building2 className="h-10 w-10 text-muted-foreground" />
+                          )}
+                        </div>
+                        <div className="flex-1">
+                          <input
+                            ref={(el) => {
+                              fileInputRefs.current[vendor.id] = el;
+                            }}
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => handleLogoUpload(vendor.id, e)}
+                            className="hidden"
+                            id={`logo-upload-${vendor.id}`}
+                          />
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => fileInputRefs.current[vendor.id]?.click()}
+                            disabled={uploadingLogo === vendor.id}
+                            className="w-full"
+                          >
+                            {uploadingLogo === vendor.id ? (
+                              <>
+                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                Uploading...
+                              </>
+                            ) : (
+                              <>
+                                <Upload className="h-4 w-4 mr-2" />
+                                {vendor.logoUrl ? "Update Logo" : "Upload Logo"}
+                              </>
+                            )}
+                          </Button>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            JPG, PNG or GIF. Max 5MB.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
                     <div>
                       <p className="text-sm text-muted-foreground">Slug</p>
                       <p className="font-mono text-sm">{vendor.slug}</p>

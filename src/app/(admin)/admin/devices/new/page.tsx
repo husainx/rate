@@ -16,37 +16,54 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { LocationSelector } from "@/components/ui/location-selector";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 interface Location {
   id: number;
   name: string;
+  parentId: number | null;
   type: {
     id: number;
     name: string;
   };
 }
 
+interface DeviceProfile {
+  id: number;
+  name: string;
+}
+
 export default function NewDevicePage() {
   const router = useRouter();
   const { selectedVendor } = useVendor();
   const [locations, setLocations] = useState<Location[]>([]);
+  const [deviceProfiles, setDeviceProfiles] = useState<DeviceProfile[]>([]);
   const [formData, setFormData] = useState({
     locationId: "",
     label: "",
+    deviceProfileId: "__none__",
   });
   const [loading, setLoading] = useState(false);
   const [loadingLocations, setLoadingLocations] = useState(true);
+  const [loadingProfiles, setLoadingProfiles] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (selectedVendor) {
-      fetch(`/api/locations?vendorId=${selectedVendor.id}`)
-        .then((res) => res.json())
-        .then((data) => setLocations(data))
-        .catch(console.error)
-        .finally(() => setLoadingLocations(false));
+      Promise.all([
+        fetch(`/api/locations?vendorId=${selectedVendor.id}`)
+          .then((res) => res.json())
+          .then((data) => setLocations(data))
+          .catch(console.error)
+          .finally(() => setLoadingLocations(false)),
+        fetch(`/api/device-profiles`)
+          .then((res) => res.json())
+          .then((data) => setDeviceProfiles(data))
+          .catch(console.error)
+          .finally(() => setLoadingProfiles(false)),
+      ]);
     }
   }, [selectedVendor]);
 
@@ -67,6 +84,10 @@ export default function NewDevicePage() {
         body: JSON.stringify({
           locationId: parseInt(formData.locationId),
           label: formData.label,
+          deviceProfileId:
+            formData.deviceProfileId && formData.deviceProfileId !== "__none__"
+              ? parseInt(formData.deviceProfileId)
+              : undefined,
         }),
       });
 
@@ -90,9 +111,9 @@ export default function NewDevicePage() {
         backHref="/admin/devices"
         backLabel="Back to Devices"
       />
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
-        <Card>
-          <CardHeader>
+      <div className="px-6 py-6">
+        <Card className="border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>Create New Device</CardTitle>
           </CardHeader>
           <CardContent>
@@ -102,25 +123,20 @@ export default function NewDevicePage() {
                 {loadingLocations ? (
                   <Skeleton className="h-10 w-full" />
                 ) : (
-                  <Select
+                  <LocationSelector
+                    locations={locations}
                     value={formData.locationId}
                     onValueChange={(value) =>
                       setFormData({ ...formData, locationId: value })
                     }
+                    placeholder="Select a location"
                     required
-                  >
-                    <SelectTrigger id="location">
-                      <SelectValue placeholder="Select a location" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {locations.map((loc) => (
-                        <SelectItem key={loc.id} value={loc.id.toString()}>
-                          {loc.name} ({loc.type.name})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  />
                 )}
+                <p className="text-xs text-muted-foreground">
+                  Only sub-locations can have devices. Primary level locations
+                  cannot have devices.
+                </p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="label">Device Label</Label>
@@ -135,6 +151,37 @@ export default function NewDevicePage() {
                   maxLength={80}
                   required
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="deviceProfile">Device Profile (optional)</Label>
+                {loadingProfiles ? (
+                  <Skeleton className="h-10 w-full" />
+                ) : (
+                  <Select
+                    value={formData.deviceProfileId || "__none__"}
+                    onValueChange={(value) =>
+                      setFormData({ ...formData, deviceProfileId: value })
+                    }
+                  >
+                    <SelectTrigger id="deviceProfile">
+                      <SelectValue placeholder="Select a device profile (optional)" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">None</SelectItem>
+                      {deviceProfiles.map((profile) => (
+                        <SelectItem
+                          key={profile.id}
+                          value={profile.id.toString()}
+                        >
+                          {profile.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Select a profile to customize messages shown on the kiosk
+                </p>
               </div>
               {error && (
                 <div className="bg-destructive/10 border border-destructive text-destructive px-4 py-3 rounded-md text-sm">

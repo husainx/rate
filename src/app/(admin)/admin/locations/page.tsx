@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Edit } from "lucide-react";
+import { Plus, Edit, ChevronRight, ChevronDown } from "lucide-react";
 
 interface Location {
   id: number;
@@ -45,6 +45,9 @@ export default function LocationsPage() {
   const { data: session } = useSession();
   const [locations, setLocations] = useState<Location[]>([]);
   const [loading, setLoading] = useState(true);
+  const [expandedLocations, setExpandedLocations] = useState<Set<number>>(
+    new Set()
+  );
   const lastFetchedVendorRef = useRef<number | null>(null);
 
   const fetchLocations = useCallback(async () => {
@@ -141,25 +144,58 @@ export default function LocationsPage() {
     return rootLocations;
   }, [locations]);
 
+  const toggleExpand = (locationId: number) => {
+    setExpandedLocations((prev) => {
+      const newSet = new Set(prev);
+      if (newSet.has(locationId)) {
+        newSet.delete(locationId);
+      } else {
+        newSet.add(locationId);
+      }
+      return newSet;
+    });
+  };
+
   // Recursive component to render tree
   const renderLocationRow = (
     location: LocationWithChildren,
     depth: number = 0
   ): React.ReactElement => {
     const indent = depth * 24; // 24px per level
+    const hasChildren = location.children.length > 0;
+    const isExpanded = expandedLocations.has(location.id);
+    const indentAdjustment = hasChildren ? 0 : 24; // Adjust indent if no children
+
     return (
       <>
-        <TableRow key={location.id}>
+        <TableRow key={location.id} className="border-b border-border hover:bg-muted/50">
           <TableCell
             className="font-medium"
-            style={{ paddingLeft: `${24 + indent}px` }}
+            style={{ paddingLeft: `${24 + indent - indentAdjustment}px` }}
           >
-            {depth > 0 && (
-              <span className="inline-block mr-2 text-muted-foreground">
-                └─
-              </span>
-            )}
-            {location.name}
+            <div className="flex items-center gap-2">
+              {hasChildren ? (
+                <button
+                  onClick={() => toggleExpand(location.id)}
+                  className="p-0.5 hover:bg-muted rounded transition-colors"
+                  aria-label={isExpanded ? "Collapse" : "Expand"}
+                >
+                  {isExpanded ? (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </button>
+              ) : (
+                <span className="w-5" /> // Spacer for alignment
+              )}
+              {depth > 0 && !hasChildren && (
+                <span className="inline-block mr-2 text-muted-foreground">
+                  └─
+                </span>
+              )}
+              <span>{location.name}</span>
+            </div>
           </TableCell>
           <TableCell>
             <span className="px-2 py-1 text-xs rounded-full bg-secondary text-secondary-foreground">
@@ -167,7 +203,7 @@ export default function LocationsPage() {
             </span>
           </TableCell>
           <TableCell className="text-right">
-            <Button variant="outline" size="sm" asChild>
+            <Button variant="outline" size="sm" asChild className="border-border">
               <Link href={`/admin/locations/edit/${location.id}`}>
                 <Edit className="h-4 w-4 mr-2" />
                 Edit
@@ -175,7 +211,11 @@ export default function LocationsPage() {
             </Button>
           </TableCell>
         </TableRow>
-        {location.children.map((child) => renderLocationRow(child, depth + 1))}
+        {hasChildren && isExpanded && (
+          <>
+            {location.children.map((child) => renderLocationRow(child, depth + 1))}
+          </>
+        )}
       </>
     );
   };
@@ -195,14 +235,14 @@ export default function LocationsPage() {
           </Button>
         }
       />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
-        <Card>
-          <CardHeader>
+      <div className="px-6 py-6">
+        <Card className="border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>All Locations</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-0">
             {loading ? (
-              <div className="space-y-4">
+              <div className="space-y-4 p-6">
                 {[...Array(3)].map((_, i) => (
                   <Skeleton key={i} className="h-12 w-full" />
                 ))}
@@ -210,7 +250,7 @@ export default function LocationsPage() {
             ) : (
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="border-b border-border">
                     <TableHead>Name</TableHead>
                     <TableHead>Type</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
@@ -221,7 +261,7 @@ export default function LocationsPage() {
                     <TableRow>
                       <TableCell
                         colSpan={3}
-                        className="text-center text-muted-foreground"
+                        className="text-center text-muted-foreground py-8"
                       >
                         No locations found
                       </TableCell>

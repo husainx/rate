@@ -175,9 +175,9 @@ export default function NewLocationPage() {
         backHref="/admin/locations"
         backLabel="Back to Locations"
       />
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
-        <Card>
-          <CardHeader>
+      <div className="px-6 py-6">
+        <Card className="border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>Create New Location</CardTitle>
           </CardHeader>
           <CardContent>

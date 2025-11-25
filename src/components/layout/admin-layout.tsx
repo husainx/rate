@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +25,7 @@ import {
   Building2,
   Users,
   User,
+  Palette,
 } from "lucide-react";
 
 interface AdminLayoutProps {
@@ -47,12 +49,14 @@ const vendorAdminNavigation = [
   { name: "Devices", href: "/admin/devices", icon: Smartphone },
   { name: "Locations", href: "/admin/locations", icon: MapPin },
   { name: "Location Types", href: "/admin/location-types", icon: Tag },
+  { name: "Device Profiles", href: "/admin/device-profiles", icon: Palette },
   { name: "Ratings", href: "/admin/ratings", icon: Star },
   { name: "Reports", href: "/admin/reports", icon: FileText },
 ];
 
 export function AdminLayout({ children }: AdminLayoutProps) {
   const { data: session } = useSession();
+  const pathname = usePathname();
   const {
     selectedVendor,
     setSelectedVendor,
@@ -73,75 +77,103 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     !isSuperAdmin && vendors.length > 1 && !vendorLoading;
 
   return (
-    <div className="min-h-screen bg-background">
-      <nav className="border-b bg-card">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16 items-center">
-            <div className="flex items-center gap-8">
-              <Link href={dashboardHref} className="text-xl font-bold">
-                EYE CARE | CRP
-              </Link>
-              <div className="hidden md:flex items-center gap-1">
-                {navigation.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <Button key={item.name} variant="ghost" asChild>
-                      <Link
-                        href={item.href}
-                        className="flex items-center gap-2"
-                      >
-                        <Icon className="h-4 w-4" />
-                        {item.name}
-                      </Link>
-                    </Button>
-                  );
-                })}
-              </div>
+    <div className="min-h-screen bg-background flex">
+      {/* Sidebar */}
+      <aside className="w-64 bg-sidebar border-r border-sidebar-border flex flex-col">
+        {/* User Info Section */}
+        <div className="p-4 border-b border-sidebar-border">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="w-8 h-8 rounded-full bg-sidebar-accent flex items-center justify-center">
+              <User className="h-4 w-4 text-sidebar-foreground" />
             </div>
-            <div className="flex items-center gap-4">
-              {showVendorSelector && (
-                <Select
-                  value={selectedVendor?.id.toString() || ""}
-                  onValueChange={(value) => {
-                    const vendor = vendors.find(
-                      (v) => v.id.toString() === value
-                    );
-                    if (vendor) {
-                      setSelectedVendor(vendor);
-                    }
-                  }}
-                >
-                  <SelectTrigger className="w-[200px]">
-                    <SelectValue placeholder="Select Vendor">
-                      {selectedVendor?.name || "Select Vendor"}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {vendors.map((vendor) => (
-                      <SelectItem key={vendor.id} value={vendor.id.toString()}>
-                        {vendor.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              <Button
-                variant="ghost"
-                onClick={() => setProfileModalOpen(true)}
-                className="flex items-center gap-2"
-              >
-                <User className="h-4 w-4" />
-                Profile
-              </Button>
-              <Button variant="ghost" onClick={() => signOut()}>
-                <LogOut className="h-4 w-4 mr-2" />
-                Sign Out
-              </Button>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-sidebar-foreground truncate">
+                {session?.user?.name || "User"}
+              </p>
+              <p className="text-xs text-muted-foreground truncate">
+                {session?.user?.email || ""}
+              </p>
             </div>
           </div>
+          {showVendorSelector && (
+            <div className="mt-3">
+              <Select
+                value={selectedVendor?.id.toString() || ""}
+                onValueChange={(value) => {
+                  const vendor = vendors.find((v) => v.id.toString() === value);
+                  if (vendor) {
+                    setSelectedVendor(vendor);
+                  }
+                }}
+              >
+                <SelectTrigger className="w-full h-8 text-xs bg-sidebar-accent border-sidebar-border">
+                  <SelectValue placeholder="Select Vendor">
+                    {selectedVendor?.name || "Select Vendor"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {vendors.map((vendor) => (
+                    <SelectItem key={vendor.id} value={vendor.id.toString()}>
+                      {vendor.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </div>
-      </nav>
-      <main>{children}</main>
+
+        {/* Navigation */}
+        <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
+          {navigation.map((item) => {
+            const Icon = item.icon;
+            const isActive = pathname === item.href;
+            return (
+              <Button
+                key={item.name}
+                variant="ghost"
+                asChild
+                className={`w-full justify-start ${
+                  isActive
+                    ? "bg-sidebar-accent text-sidebar-foreground"
+                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                }`}
+              >
+                <Link href={item.href} className="flex items-center gap-2">
+                  <Icon className="h-4 w-4" />
+                  {item.name}
+                </Link>
+              </Button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Actions */}
+        <div className="p-2 border-t border-sidebar-border space-y-1">
+          <Button
+            variant="ghost"
+            onClick={() => setProfileModalOpen(true)}
+            className="w-full justify-start text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          >
+            <User className="h-4 w-4 mr-2" />
+            Profile
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => signOut()}
+            className="w-full justify-start text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+          >
+            <LogOut className="h-4 w-4 mr-2" />
+            Sign Out
+          </Button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <main className="flex-1 overflow-auto">{children}</main>
+      </div>
+
       <ProfileModal
         open={profileModalOpen}
         onOpenChange={setProfileModalOpen}

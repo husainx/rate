@@ -336,7 +336,7 @@ export default function SuperAdminUsersPage() {
     return (
       <AdminLayout>
         <PageHeader title="User Management" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+        <div className="px-6 py-6">
           <Skeleton className="h-64" />
         </div>
       </AdminLayout>
@@ -350,9 +350,9 @@ export default function SuperAdminUsersPage() {
   return (
     <AdminLayout>
       <PageHeader title="User Management" />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+      <div className="px-6 py-6">
         {/* Filter Section */}
-        <Card className="mb-6">
+        <Card className="mb-6 border border-border">
           <CardContent className="pt-6">
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2">
@@ -398,7 +398,7 @@ export default function SuperAdminUsersPage() {
         </Card>
 
         {users.length === 0 ? (
-          <Card>
+          <Card className="border border-border">
             <CardContent className="py-12 text-center">
               <Users className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
               <p className="text-muted-foreground">
@@ -411,8 +411,8 @@ export default function SuperAdminUsersPage() {
             </CardContent>
           </Card>
         ) : (
-          <Card>
-            <CardHeader>
+          <Card className="border border-border">
+            <CardHeader className="border-b border-border">
               <CardTitle>
                 {selectedVendorId === "all"
                   ? "All Users"
@@ -427,7 +427,7 @@ export default function SuperAdminUsersPage() {
             <CardContent>
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="border-b border-border">
                     <TableHead>Name</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Role</TableHead>
@@ -437,7 +437,7 @@ export default function SuperAdminUsersPage() {
                 </TableHeader>
                 <TableBody>
                   {users.map((user) => (
-                    <TableRow key={user.id}>
+                    <TableRow key={user.id} className="border-b border-border hover:bg-muted/50">
                       <TableCell className="font-medium">
                         {user.name || "—"}
                       </TableCell>
@@ -481,6 +481,7 @@ export default function SuperAdminUsersPage() {
                             variant="outline"
                             size="sm"
                             onClick={() => handleOpenEditDialog(user)}
+                            className="border-border"
                           >
                             <Edit className="h-4 w-4 mr-2" />
                             Edit
@@ -489,6 +490,7 @@ export default function SuperAdminUsersPage() {
                             variant="outline"
                             size="sm"
                             onClick={() => handleOpenPasswordDialog(user)}
+                            className="border-border"
                           >
                             <Lock className="h-4 w-4 mr-2" />
                             Password
@@ -648,6 +650,7 @@ export default function SuperAdminUsersPage() {
                 variant="outline"
                 onClick={handleCloseEditDialog}
                 disabled={updatingUser}
+                className="border-border"
               >
                 Cancel
               </Button>
@@ -758,6 +761,7 @@ export default function SuperAdminUsersPage() {
                 variant="outline"
                 onClick={handleClosePasswordDialog}
                 disabled={updatingPassword}
+                className="border-border"
               >
                 Cancel
               </Button>

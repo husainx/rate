@@ -294,9 +294,9 @@ export default function RatingsPage() {
         backHref="/admin/dashboard"
         backLabel="Dashboard"
       />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
-        <Card className="mb-6">
-          <CardHeader>
+      <div className="px-6 py-6">
+        <Card className="mb-6 border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>Filter Ratings</CardTitle>
           </CardHeader>
           <CardContent>
@@ -308,6 +308,7 @@ export default function RatingsPage() {
                     variant={filterPreset === "all" ? "default" : "outline"}
                     size="sm"
                     onClick={() => handlePresetChange("all")}
+                    className={filterPreset !== "all" ? "border-border" : ""}
                   >
                     All Time
                   </Button>
@@ -315,6 +316,7 @@ export default function RatingsPage() {
                     variant={filterPreset === "today" ? "default" : "outline"}
                     size="sm"
                     onClick={() => handlePresetChange("today")}
+                    className={filterPreset !== "today" ? "border-border" : ""}
                   >
                     Today
                   </Button>
@@ -324,6 +326,7 @@ export default function RatingsPage() {
                     }
                     size="sm"
                     onClick={() => handlePresetChange("thisWeek")}
+                    className={filterPreset !== "thisWeek" ? "border-border" : ""}
                   >
                     This Week
                   </Button>
@@ -333,6 +336,7 @@ export default function RatingsPage() {
                     }
                     size="sm"
                     onClick={() => handlePresetChange("thisMonth")}
+                    className={filterPreset !== "thisMonth" ? "border-border" : ""}
                   >
                     This Month
                   </Button>
@@ -342,6 +346,7 @@ export default function RatingsPage() {
                     }
                     size="sm"
                     onClick={() => handlePresetChange("lastWeek")}
+                    className={filterPreset !== "lastWeek" ? "border-border" : ""}
                   >
                     Last Week
                   </Button>
@@ -351,6 +356,7 @@ export default function RatingsPage() {
                     }
                     size="sm"
                     onClick={() => handlePresetChange("lastMonth")}
+                    className={filterPreset !== "lastMonth" ? "border-border" : ""}
                   >
                     Last Month
                   </Button>
@@ -358,6 +364,7 @@ export default function RatingsPage() {
                     variant={filterPreset === "custom" ? "default" : "outline"}
                     size="sm"
                     onClick={() => handlePresetChange("custom")}
+                    className={filterPreset !== "custom" ? "border-border" : ""}
                   >
                     Custom Range
                   </Button>
@@ -379,13 +386,13 @@ export default function RatingsPage() {
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader>
+        <Card className="border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>All Ratings</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-0">
             {loading ? (
-              <div className="space-y-4">
+              <div className="space-y-4 p-6">
                 {[...Array(5)].map((_, i) => (
                   <Skeleton key={i} className="h-16 w-full" />
                 ))}
@@ -393,7 +400,7 @@ export default function RatingsPage() {
             ) : (
               <Table>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="border-b border-border">
                     <TableHead>Score</TableHead>
                     <TableHead>Customer</TableHead>
                     <TableHead>Comment</TableHead>
@@ -407,14 +414,14 @@ export default function RatingsPage() {
                     <TableRow>
                       <TableCell
                         colSpan={6}
-                        className="text-center text-muted-foreground"
+                        className="text-center text-muted-foreground py-8"
                       >
                         No ratings found
                       </TableCell>
                     </TableRow>
                   ) : (
                     ratings.map((rating) => (
-                      <TableRow key={rating.id}>
+                      <TableRow key={rating.id} className="border-b border-border hover:bg-muted/50">
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <span className="text-2xl">
@@ -481,6 +488,7 @@ export default function RatingsPage() {
                     size="sm"
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     disabled={page === 1}
+                    className="border-border"
                   >
                     <ChevronLeft className="h-4 w-4" />
                     Previous
@@ -505,7 +513,7 @@ export default function RatingsPage() {
                             variant={page === pageNum ? "default" : "outline"}
                             size="sm"
                             onClick={() => setPage(pageNum)}
-                            className="w-10"
+                            className={`w-10 ${page !== pageNum ? "border-border" : ""}`}
                           >
                             {pageNum}
                           </Button>
@@ -520,6 +528,7 @@ export default function RatingsPage() {
                       setPage((p) => Math.min(pagination.totalPages, p + 1))
                     }
                     disabled={page === pagination.totalPages}
+                    className="border-border"
                   >
                     Next
                     <ChevronRight className="h-4 w-4" />

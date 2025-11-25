@@ -51,16 +51,20 @@ export async function POST(req: Request) {
 
   // Generate new token - this will invalidate the current token on the device
   const newToken = randomUUID();
+  const now = new Date();
 
   await db
     .update(devices)
     .set({
       token: newToken,
+      exitRequestedAt: now, // Set exit request flag so device exits immediately
     })
     .where(eq(devices.id, device.id));
 
+  console.log(`[Reset Token] Device ${device.id} token reset and exit requested`);
+
   return NextResponse.json({
     success: true,
-    message: "Device token reset. Device will need to re-pair.",
+    message: "Device token reset. Device will exit kiosk mode immediately.",
   });
 }

@@ -78,22 +78,41 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [theme, setResolvedTheme]);
 
   // Sync theme from database when user session changes
+  // Use a ref to track the last user ID we fetched for to prevent unnecessary fetches
+  const lastFetchedUserIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (session?.user) {
+    const userId = session?.user?.id;
+
+    // Only fetch if we have a user and haven't fetched for this user yet
+    if (userId && userId !== lastFetchedUserIdRef.current) {
+      lastFetchedUserIdRef.current = userId;
+
       fetch("/api/profile")
         .then((res) => res.json())
         .then((data) => {
-          if (data.theme && data.theme !== theme) {
+          // Get current theme from store to compare
+          const currentTheme = useThemeStore.getState().theme;
+          // Only update theme if it's different from current theme
+          // This prevents loops where setting theme triggers a refetch
+          if (data.theme && data.theme !== currentTheme) {
             setTheme(data.theme as Theme);
           }
         })
         .catch(() => {
           // Fallback to persisted theme if API fails
-          const resolved = applyThemeToDOM(theme);
+          const currentTheme = useThemeStore.getState().theme;
+          const resolved = applyThemeToDOM(currentTheme);
           setResolvedTheme(resolved);
         });
     }
-  }, [session, theme, setTheme, setResolvedTheme]);
+
+    // Reset ref when user logs out
+    if (!userId) {
+      lastFetchedUserIdRef.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user?.id]); // Only depend on user ID, not theme or setter functions
 
   return <>{children}</>;
 }

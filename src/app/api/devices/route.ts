@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { devices, locations, vendors, userVendors } from "@/lib/db/schema";
+import { devices, locations, vendors, userVendors, deviceProfiles } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { eq, and, inArray, count } from "drizzle-orm";
@@ -10,6 +10,7 @@ import { randomUUID } from "crypto";
 const createDeviceSchema = z.object({
   locationId: z.number(),
   label: z.string().min(1).max(80),
+  deviceProfileId: z.number().optional(),
 });
 
 const updateDeviceSchema = z.object({
@@ -17,6 +18,7 @@ const updateDeviceSchema = z.object({
   label: z.string().min(1).max(80).optional(),
   locationId: z.number().optional(),
   active: z.boolean().optional(),
+  deviceProfileId: z.number().optional().nullable(),
 });
 
 // Helper function to get and validate selected vendor ID from session
@@ -168,11 +170,33 @@ export async function POST(req: Request) {
     }, { status: 403 });
   }
 
+  // Verify location is not a primary level location (must have a parent)
+  if (location.parentId === null) {
+    return NextResponse.json({
+      error: "Devices cannot be assigned to primary level locations. Please select a sub-location."
+    }, { status: 400 });
+  }
+
   const vendorId = selectedVendorId;
 
   // Check maxDevices limit
   if (!vendorId) {
     return NextResponse.json({ error: "Invalid vendor" }, { status: 400 });
+  }
+
+  // If deviceProfileId is provided, verify it belongs to the vendor
+  if (parsed.data.deviceProfileId) {
+    const profile = await db.query.deviceProfiles.findFirst({
+      where: eq(deviceProfiles.id, parsed.data.deviceProfileId),
+    });
+    if (!profile) {
+      return NextResponse.json({ error: "Device profile not found" }, { status: 404 });
+    }
+    if (profile.vendorId !== vendorId) {
+      return NextResponse.json({
+        error: "Device profile does not belong to the selected vendor"
+      }, { status: 403 });
+    }
   }
 
   const vendor = await db.query.vendors.findFirst({
@@ -211,6 +235,7 @@ export async function POST(req: Request) {
       vendorId: vendorId,
       locationId: parsed.data.locationId,
       label: parsed.data.label,
+      deviceProfileId: parsed.data.deviceProfileId || null,
       pairingCode,
       pairingPin,
       pairingToken,
@@ -285,11 +310,39 @@ export async function PUT(req: Request) {
         error: "Location does not belong to the selected vendor"
       }, { status: 403 });
     }
+    // Verify new location is not a primary level location (must have a parent)
+    if (newLocation.parentId === null) {
+      return NextResponse.json({
+        error: "Devices cannot be assigned to primary level locations. Please select a sub-location."
+      }, { status: 400 });
+    }
+  }
+
+  // If deviceProfileId is being updated, verify it belongs to the vendor
+  if (updates.deviceProfileId !== undefined) {
+    if (updates.deviceProfileId !== null) {
+      const profile = await db.query.deviceProfiles.findFirst({
+        where: eq(deviceProfiles.id, updates.deviceProfileId),
+      });
+      if (!profile) {
+        return NextResponse.json({ error: "Device profile not found" }, { status: 404 });
+      }
+      if (profile.vendorId !== selectedVendorId) {
+        return NextResponse.json({
+          error: "Device profile does not belong to the selected vendor"
+        }, { status: 403 });
+      }
+    }
+  }
+
+  const updateData: any = { ...updates };
+  if (updates.deviceProfileId !== undefined) {
+    updateData.deviceProfileId = updates.deviceProfileId;
   }
 
   const [updated] = await db
     .update(devices)
-    .set(updates)
+    .set(updateData)
     .where(eq(devices.id, id))
     .returning();
 

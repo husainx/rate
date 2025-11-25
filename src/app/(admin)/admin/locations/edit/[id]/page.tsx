@@ -196,9 +196,9 @@ export default function EditLocationPage() {
           backHref="/admin/locations"
           backLabel="Back to Locations"
         />
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
-          <Card>
-            <CardHeader>
+        <div className="px-6 py-6">
+          <Card className="border border-border">
+            <CardHeader className="border-b border-border">
               <CardTitle>Edit Location</CardTitle>
             </CardHeader>
             <CardContent>
@@ -222,9 +222,9 @@ export default function EditLocationPage() {
           backHref="/admin/locations"
           backLabel="Back to Locations"
         />
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
-          <Card>
-            <CardHeader>
+        <div className="px-6 py-6">
+          <Card className="border border-border">
+            <CardHeader className="border-b border-border">
               <CardTitle>Edit Location</CardTitle>
             </CardHeader>
             <CardContent>
@@ -232,7 +232,7 @@ export default function EditLocationPage() {
                 {error || "Location not found"}
               </div>
               <div className="mt-4">
-                <Button asChild variant="outline">
+                <Button asChild variant="outline" className="border-border">
                   <Link href="/admin/locations">Back to Locations</Link>
                 </Button>
               </div>
@@ -270,9 +270,9 @@ export default function EditLocationPage() {
         backHref="/admin/locations"
         backLabel="Back to Locations"
       />
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
-        <Card>
-          <CardHeader>
+      <div className="px-6 py-6">
+        <Card className="border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>Edit Location</CardTitle>
           </CardHeader>
           <CardContent>

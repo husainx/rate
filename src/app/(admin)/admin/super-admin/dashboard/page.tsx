@@ -142,7 +142,7 @@ export default function SuperAdminDashboardPage() {
     return (
       <AdminLayout>
         <PageHeader title="Super Admin Dashboard" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+        <div className="px-6 py-6">
           <p>Loading...</p>
         </div>
       </AdminLayout>
@@ -156,10 +156,10 @@ export default function SuperAdminDashboardPage() {
   return (
     <AdminLayout>
       <PageHeader title="Super Admin Dashboard" />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+      <div className="px-6 py-6">
         {/* Vendor Selection */}
-        <Card className="mb-8">
-          <CardHeader>
+        <Card className="mb-8 border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>Select Vendor</CardTitle>
           </CardHeader>
           <CardContent>
@@ -196,8 +196,8 @@ export default function SuperAdminDashboardPage() {
 
         {/* Overall Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <Card className="border border-border">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 border-b border-border">
               <CardTitle className="text-sm font-medium">
                 Total Vendors
               </CardTitle>
@@ -207,8 +207,8 @@ export default function SuperAdminDashboardPage() {
               <div className="text-2xl font-bold">{stats.totalVendors}</div>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <Card className="border border-border">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 border-b border-border">
               <CardTitle className="text-sm font-medium">Total Users</CardTitle>
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
@@ -216,8 +216,8 @@ export default function SuperAdminDashboardPage() {
               <div className="text-2xl font-bold">{stats.totalUsers}</div>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <Card className="border border-border">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 border-b border-border">
               <CardTitle className="text-sm font-medium">
                 Total Locations
               </CardTitle>
@@ -227,8 +227,8 @@ export default function SuperAdminDashboardPage() {
               <div className="text-2xl font-bold">{stats.totalLocations}</div>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+          <Card className="border border-border">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 border-b border-border">
               <CardTitle className="text-sm font-medium">
                 Total Devices
               </CardTitle>
@@ -242,8 +242,8 @@ export default function SuperAdminDashboardPage() {
 
         {/* Selected Vendor Stats */}
         {selectedVendor && (
-          <Card className="mb-8">
-            <CardHeader>
+          <Card className="mb-8 border border-border">
+            <CardHeader className="border-b border-border">
               <CardTitle>{selectedVendor.name} Statistics</CardTitle>
             </CardHeader>
             <CardContent>
@@ -272,8 +272,8 @@ export default function SuperAdminDashboardPage() {
         )}
 
         {/* Quick Actions */}
-        <Card className="mb-8">
-          <CardHeader>
+        <Card className="mb-8 border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>Quick Actions</CardTitle>
           </CardHeader>
           <CardContent>
@@ -292,13 +292,13 @@ export default function SuperAdminDashboardPage() {
               </Button>
               {selectedVendor && (
                 <>
-                  <Button asChild variant="outline">
+                  <Button asChild variant="outline" className="border-border">
                     <Link href="/admin/super-admin/locations">
                       <MapPin className="h-4 w-4 mr-2" />
                       Manage Locations
                     </Link>
                   </Button>
-                  <Button asChild variant="outline">
+                  <Button asChild variant="outline" className="border-border">
                     <Link href="/admin/super-admin/devices">
                       <Smartphone className="h-4 w-4 mr-2" />
                       Manage Devices
@@ -311,8 +311,8 @@ export default function SuperAdminDashboardPage() {
         </Card>
 
         {/* Recent Vendors */}
-        <Card>
-          <CardHeader>
+        <Card className="border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>Vendors Overview</CardTitle>
           </CardHeader>
           <CardContent>
@@ -323,7 +323,7 @@ export default function SuperAdminDashboardPage() {
                 {vendors.slice(0, 5).map((vendor) => (
                   <div
                     key={vendor.id}
-                    className="flex items-center justify-between p-4 border rounded-lg"
+                    className="flex items-center justify-between p-4 border border-border rounded-lg"
                   >
                     <div>
                       <p className="font-medium">{vendor.name}</p>
@@ -335,13 +335,13 @@ export default function SuperAdminDashboardPage() {
                         Max Devices: {vendor.maxDevices ?? "Unlimited"}
                       </p>
                     </div>
-                    <Button asChild variant="outline" size="sm">
+                    <Button asChild variant="outline" size="sm" className="border-border">
                       <Link href={`/admin/super-admin/vendors`}>View</Link>
                     </Button>
                   </div>
                 ))}
                 {vendors.length > 5 && (
-                  <Button asChild variant="outline" className="w-full">
+                  <Button asChild variant="outline" className="w-full border-border">
                     <Link href="/admin/super-admin/vendors">
                       View All Vendors
                     </Link>

@@ -24,6 +24,10 @@ export const authConfig = {
       return true;
     },
     async jwt({ token, user, trigger }) {
+      // NOTE: This callback only handles USER authentication tokens (NextAuth JWT sessions).
+      // Device tokens (used by kiosk devices) are completely separate and validated in API routes.
+      // Device tokens have infinite lifetime and are not affected by these validation checks.
+
       // Initial sign in - store user data in token
       if (user) {
         token.id = (user as any).id;
@@ -32,6 +36,9 @@ export const authConfig = {
         token.vendorId = (user as any).vendorId;
         token.role = (user as any).role;
         token.lastVerified = Date.now();
+        // Store user creation timestamp to detect database resets
+        // This ensures tokens are invalidated if user is recreated after DB deletion
+        token.userCreatedAt = (user as any).createdAt;
 
         // Read selected vendor from cookie on initial sign in
         try {
@@ -92,6 +99,9 @@ export const authConfig = {
         if (now - lastVerified > fiveMinutes) {
           try {
             const userId = parseInt(token.id as string);
+            const tokenEmail = token.email as string;
+            const tokenCreatedAt = token.userCreatedAt as number | undefined;
+
             const dbUser = await db.query.users.findFirst({
               where: eq(users.id, userId),
             });
@@ -105,7 +115,50 @@ export const authConfig = {
               token.role = undefined;
               token.selectedVendorId = undefined;
               token.lastVerified = undefined;
+              token.userCreatedAt = undefined;
               return token;
+            }
+
+            // CRITICAL: Verify email matches to prevent token reuse after DB reset
+            // If email doesn't match, this is a different user with the same ID
+            // (e.g., after database deletion and reseeding)
+            if (dbUser.email !== tokenEmail) {
+              // Email mismatch - user was recreated, invalidate token
+              token.id = undefined;
+              token.email = undefined;
+              token.name = undefined;
+              token.vendorId = undefined;
+              token.role = undefined;
+              token.selectedVendorId = undefined;
+              token.lastVerified = undefined;
+              token.userCreatedAt = undefined;
+              return token;
+            }
+
+            // CRITICAL: Verify user creation timestamp matches to detect DB resets
+            // If createdAt changed, the user was recreated (database was reset)
+            if (tokenCreatedAt && dbUser.createdAt) {
+              const dbCreatedAt = dbUser.createdAt instanceof Date
+                ? dbUser.createdAt.getTime()
+                : new Date(dbUser.createdAt).getTime();
+
+              if (dbCreatedAt !== tokenCreatedAt) {
+                // User was recreated - invalidate token
+                token.id = undefined;
+                token.email = undefined;
+                token.name = undefined;
+                token.vendorId = undefined;
+                token.role = undefined;
+                token.selectedVendorId = undefined;
+                token.lastVerified = undefined;
+                token.userCreatedAt = undefined;
+                return token;
+              }
+            } else if (dbUser.createdAt) {
+              // Store createdAt if not already stored (for existing tokens)
+              token.userCreatedAt = dbUser.createdAt instanceof Date
+                ? dbUser.createdAt.getTime()
+                : new Date(dbUser.createdAt).getTime();
             }
 
             // Update token with current user data (in case role or vendorId changed)
@@ -120,13 +173,48 @@ export const authConfig = {
             if (!token.selectedVendorId) {
               token.selectedVendorId = token.vendorId;
             }
-          } catch (error) {
+          } catch (error: any) {
             // On database error, keep existing token data to avoid blocking valid sessions
             // Only clear token if we're certain the user doesn't exist
             // This handles transient database errors gracefully
             // Only log error in development to avoid spam
             if (process.env.NODE_ENV === "development") {
               console.error("Error verifying user in JWT callback:", error);
+              console.error("Error details:", {
+                message: error?.message,
+                code: error?.code,
+                severity: error?.severity,
+                detail: error?.detail,
+                hint: error?.hint,
+                userId: token.id,
+                stack: error?.stack,
+                // Check for connection-related errors
+                isConnectionError:
+                  error?.message?.includes("connection") ||
+                  error?.message?.includes("timeout") ||
+                  error?.message?.includes("ECONNREFUSED") ||
+                  error?.code === "ECONNREFUSED" ||
+                  error?.code === "ETIMEDOUT",
+              });
+
+              // Provide helpful diagnostic information
+              if (
+                error?.message?.includes("connection") ||
+                error?.message?.includes("timeout") ||
+                error?.code === "ECONNREFUSED" ||
+                error?.code === "ETIMEDOUT"
+              ) {
+                console.error("\n⚠️  Database connection error detected!");
+                console.error("   This usually means:");
+                console.error("   1. The database server is not running");
+                console.error("   2. DATABASE_URL is incorrect");
+                console.error("   3. The database is not accessible from this network");
+                console.error("   4. Connection pool is exhausted (check max connections)");
+                console.error("\n   To fix:");
+                console.error("   - Verify DATABASE_URL is set correctly");
+                console.error("   - Check if PostgreSQL is running: brew services list (macOS)");
+                console.error("   - Test connection: psql $DATABASE_URL");
+              }
             }
             // Don't clear token on error - keep existing data
             // Update lastVerified to prevent immediate retry
@@ -200,6 +288,11 @@ export const authConfig = {
           name: user.name || undefined,
           role: user.role,
           vendorId: user.vendorId?.toString(),
+          createdAt: user.createdAt instanceof Date
+            ? user.createdAt.getTime()
+            : user.createdAt
+            ? new Date(user.createdAt).getTime()
+            : undefined,
         };
       },
     }),

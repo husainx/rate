@@ -8,8 +8,8 @@ interface StatCardProps {
 
 export function StatCard({ title, value, description }: StatCardProps) {
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+    <Card className="border border-border">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 border-b border-border">
         <CardTitle className="text-sm font-medium text-muted-foreground">
           {title}
         </CardTitle>

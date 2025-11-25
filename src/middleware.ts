@@ -14,10 +14,14 @@ export default auth((req) => {
 
   // Public API routes that don't require user authentication
   // (they use device tokens or pairing tokens instead)
+  // Device tokens have infinite lifetime and are validated separately in each route
   const publicApiRoutes = [
     "/api/auth/",
     "/api/devices/heartbeat",
     "/api/devices/pair",
+    "/api/devices/profile", // Device token validation (infinite lifetime)
+    "/api/devices/exit-check", // Device token validation (infinite lifetime)
+    "/api/devices/ping", // Device token validation (infinite lifetime) - GET endpoint
   ];
 
   const isPublicApiRoute = publicApiRoutes.some(route =>

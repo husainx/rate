@@ -417,10 +417,10 @@ export default function ReportsPage() {
   return (
     <AdminLayout>
       <PageHeader title="Reports" />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+      <div className="px-6 py-6">
         {/* Filters Section */}
-        <Card className="mb-6">
-          <CardHeader>
+        <Card className="mb-6 border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle className="flex items-center gap-2">
               <Filter className="h-5 w-5" />
               Filters
@@ -471,6 +471,7 @@ export default function ReportsPage() {
                     onClick={handleResetFilters}
                     variant="outline"
                     disabled={isFiltering}
+                    className="border-border"
                   >
                     Reset
                   </Button>
@@ -498,8 +499,8 @@ export default function ReportsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-            <Card>
-              <CardHeader className="pb-2">
+            <Card className="border border-border">
+              <CardHeader className="pb-2 border-b border-border">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
                   Total Ratings
                 </CardTitle>
@@ -508,8 +509,8 @@ export default function ReportsPage() {
                 <div className="text-3xl font-bold">{stats.totalRatings}</div>
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader className="pb-2">
+            <Card className="border border-border">
+              <CardHeader className="pb-2 border-b border-border">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
                   Average Score
                 </CardTitle>
@@ -521,8 +522,8 @@ export default function ReportsPage() {
                 <p className="text-xs text-muted-foreground mt-1">Out of 5.0</p>
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader className="pb-2">
+            <Card className="border border-border">
+              <CardHeader className="pb-2 border-b border-border">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
                   5 Star Ratings
                 </CardTitle>
@@ -538,8 +539,8 @@ export default function ReportsPage() {
                 </p>
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader className="pb-2">
+            <Card className="border border-border">
+              <CardHeader className="pb-2 border-b border-border">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
                   1 Star Ratings
                 </CardTitle>
@@ -562,8 +563,8 @@ export default function ReportsPage() {
         {!loading && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Ratings Over Time */}
-            <Card>
-              <CardHeader>
+            <Card className="border border-border">
+              <CardHeader className="border-b border-border">
                 <CardTitle>Ratings Over Time</CardTitle>
               </CardHeader>
               <CardContent>
@@ -609,8 +610,8 @@ export default function ReportsPage() {
             </Card>
 
             {/* Score Distribution */}
-            <Card>
-              <CardHeader>
+            <Card className="border border-border">
+              <CardHeader className="border-b border-border">
                 <CardTitle>Score Distribution</CardTitle>
               </CardHeader>
               <CardContent>
@@ -633,8 +634,8 @@ export default function ReportsPage() {
             </Card>
 
             {/* Ratings by Location - Pie Chart */}
-            <Card>
-              <CardHeader>
+            <Card className="border border-border">
+              <CardHeader className="border-b border-border">
                 <CardTitle>Ratings by Location</CardTitle>
               </CardHeader>
               <CardContent>
@@ -674,8 +675,8 @@ export default function ReportsPage() {
             </Card>
 
             {/* Hourly Distribution */}
-            <Card>
-              <CardHeader>
+            <Card className="border border-border">
+              <CardHeader className="border-b border-border">
                 <CardTitle>Ratings by Hour of Day</CardTitle>
               </CardHeader>
               <CardContent>
@@ -698,8 +699,8 @@ export default function ReportsPage() {
             </Card>
 
             {/* Top Locations by Rating Count and Average */}
-            <Card className="lg:col-span-2">
-              <CardHeader>
+            <Card className="lg:col-span-2 border border-border">
+              <CardHeader className="border-b border-border">
                 <CardTitle>Top Locations - Count & Average Score</CardTitle>
               </CardHeader>
               <CardContent>

@@ -138,8 +138,8 @@ export default function ProfilePage() {
   if (!profile) {
     return (
       <div className="container mx-auto py-8">
-        <Card>
-          <CardHeader>
+        <Card className="border border-border">
+          <CardHeader className="border-b border-border">
             <CardTitle>Profile</CardTitle>
             <CardDescription>Failed to load profile</CardDescription>
           </CardHeader>

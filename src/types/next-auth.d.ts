@@ -4,6 +4,7 @@ import "next-auth/jwt";
 declare module "next-auth" {
   interface User {
     vendorId?: string;
+    createdAt?: number; // User creation timestamp (for token validation)
   }
 
   interface Session {
@@ -27,5 +28,6 @@ declare module "next-auth/jwt" {
     role?: string;
     selectedVendorId?: string;
     lastVerified?: number;
+    userCreatedAt?: number; // User creation timestamp to detect database resets
   }
 }

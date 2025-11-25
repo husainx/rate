@@ -10,6 +10,7 @@ export const vendors = pgTable("vendors", {
   slug: varchar("slug", { length: 120 }).notNull().unique(),
   maxLocations: integer("max_locations"), // null means unlimited
   maxDevices: integer("max_devices"), // null means unlimited
+  logoUrl: varchar("logo_url", { length: 500 }), // Vendor logo URL
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -47,10 +48,21 @@ export const locations = pgTable("locations", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const deviceProfiles = pgTable("device_profiles", {
+  id: serial("id").primaryKey(),
+  vendorId: integer("vendor_id").references(() => vendors.id).notNull(),
+  name: varchar("name", { length: 120 }).notNull(),
+  preRatingMessage: text("pre_rating_message"),
+  postRatingMessage: text("post_rating_message"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const devices = pgTable("devices", {
   id: serial("id").primaryKey(),
   locationId: integer("location_id").references(() => locations.id).notNull(),
   vendorId: integer("vendor_id").references(() => vendors.id).notNull(),
+  deviceProfileId: integer("device_profile_id").references(() => deviceProfiles.id),
   label: varchar("label", { length: 80 }).notNull(),
   pairingCode: varchar("pairing_code", { length: 10 }).notNull(),
   pairingPin: varchar("pairing_pin", { length: 8 }), // 6-8 digit PIN for QR+PIN provisioning
@@ -58,6 +70,8 @@ export const devices = pgTable("devices", {
   pairingTokenExpiresAt: timestamp("pairing_token_expires_at"), // Expiration for pairing token
   token: uuid("token").defaultRandom().notNull(),
   lastSeenAt: timestamp("last_seen_at"),
+  pingRequestedAt: timestamp("ping_requested_at"), // Timestamp when admin requests ping
+  exitRequestedAt: timestamp("exit_requested_at"), // Timestamp when admin requests device to exit kiosk
   active: boolean("active").default(true),
 });
 
@@ -92,6 +106,7 @@ export const vendorsRelations = relations(vendors, ({ many }) => ({
   locationTypes: many(locationTypes),
   devices: many(devices),
   ratings: many(ratings),
+  deviceProfiles: many(deviceProfiles),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -127,6 +142,14 @@ export const locationsRelations = relations(locations, ({ many, one }) => ({
   }),
 }));
 
+export const deviceProfilesRelations = relations(deviceProfiles, ({ one, many }) => ({
+  vendor: one(vendors, {
+    fields: [deviceProfiles.vendorId],
+    references: [vendors.id],
+  }),
+  devices: many(devices),
+}));
+
 export const devicesRelations = relations(devices, ({ one, many }) => ({
   location: one(locations, {
     fields: [devices.locationId],
@@ -135,6 +158,10 @@ export const devicesRelations = relations(devices, ({ one, many }) => ({
   vendor: one(vendors, {
     fields: [devices.vendorId],
     references: [vendors.id],
+  }),
+  deviceProfile: one(deviceProfiles, {
+    fields: [devices.deviceProfileId],
+    references: [deviceProfiles.id],
   }),
   ratings: many(ratings),
 }));

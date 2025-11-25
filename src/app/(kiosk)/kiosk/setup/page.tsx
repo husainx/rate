@@ -82,12 +82,27 @@ export default function SetupPage() {
         cameraConfig: string | { facingMode: string }
       ) => {
         try {
+          // On mobile, use a smaller qrbox and adjust settings
+          const isMobile =
+            /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+              navigator.userAgent
+            );
+
+          const config = isMobile
+            ? {
+                fps: 10,
+                qrbox: { width: 200, height: 200 },
+                aspectRatio: 1.0,
+                disableFlip: false,
+              }
+            : {
+                fps: 10,
+                qrbox: { width: 250, height: 250 },
+              };
+
           await qrCode.start(
             cameraConfig,
-            {
-              fps: 10,
-              qrbox: { width: 250, height: 250 },
-            },
+            config,
             (decodedText: string) => {
               try {
                 const parsed = JSON.parse(decodedText);
@@ -108,10 +123,30 @@ export default function SetupPage() {
           );
           // Mark scanner as successfully started
           scannerStartedRef.current = true;
+          console.log(
+            "[Scanner] Successfully started with config:",
+            cameraConfig
+          );
         } catch (err: unknown) {
+          console.error("[Scanner] Failed to start:", err);
           throw err;
         }
       };
+
+      // Check if we're on HTTPS or localhost (required for camera access)
+      const isSecureContext = window.isSecureContext;
+      const isLocalhost =
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1" ||
+        window.location.hostname === "[::1]";
+
+      if (!isSecureContext && !isLocalhost) {
+        setError(
+          "Camera access requires HTTPS. Please access this page via HTTPS or use manual pairing."
+        );
+        setShowCamera(false);
+        return;
+      }
 
       // Check if MediaDevices API is available
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -120,115 +155,141 @@ export default function SetupPage() {
         return;
       }
 
-      // Try to enumerate cameras first, then fallback to facingMode
-      Html5Qrcode.getCameras()
-        .then((devices) => {
-          if (devices && devices.length > 0) {
-            // Try to find back camera first
-            const backCamera = devices.find(
-              (device) =>
-                device.label.toLowerCase().includes("back") ||
-                device.label.toLowerCase().includes("rear") ||
-                device.label.toLowerCase().includes("environment")
-            );
+      // Detect if we're on a mobile device
+      const isMobileDevice =
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+          navigator.userAgent
+        );
 
-            if (backCamera) {
-              // Use specific device ID
-              return tryStartScanner(backCamera.id);
+      // On mobile devices, enumeration often fails even when cameras are available
+      // So we skip enumeration and go straight to facingMode
+      if (isMobileDevice) {
+        // Try environment (back camera) first, then user (front camera) if that fails
+        tryStartScanner({ facingMode: "environment" })
+          .catch((err: unknown) => {
+            // Always try user camera as fallback on mobile, regardless of error type
+            return tryStartScanner({ facingMode: "user" });
+          })
+          .catch((err: unknown) => {
+            // Both cameras failed - handle error
+            handleCameraError(err);
+          });
+      } else {
+        // Desktop: Try to enumerate cameras first, then fallback to facingMode
+        Html5Qrcode.getCameras()
+          .then((devices) => {
+            if (devices && devices.length > 0) {
+              // Try to find back camera first
+              const backCamera = devices.find(
+                (device) =>
+                  device.label.toLowerCase().includes("back") ||
+                  device.label.toLowerCase().includes("rear") ||
+                  device.label.toLowerCase().includes("environment")
+              );
+
+              if (backCamera) {
+                // Use specific device ID
+                return tryStartScanner(backCamera.id);
+              } else {
+                // Try first available camera
+                return tryStartScanner(devices[0].id);
+              }
             } else {
-              // Try first available camera
-              return tryStartScanner(devices[0].id);
+              // No cameras enumerated, try facingMode
+              return tryStartScanner({ facingMode: "environment" });
             }
-          } else {
-            // No cameras enumerated, try facingMode
+          })
+          .catch((enumErr: unknown) => {
+            // If enumeration fails, try facingMode directly
+            // But if it's a NotFoundError, don't try more cameras
+            if (isNotFoundError(enumErr)) {
+              throw enumErr;
+            }
             return tryStartScanner({ facingMode: "environment" });
-          }
-        })
-        .catch((enumErr: unknown) => {
-          // If enumeration fails, try facingMode directly
-          // But if it's a NotFoundError, don't try more cameras
-          if (isNotFoundError(enumErr)) {
-            throw enumErr;
-          }
-          return tryStartScanner({ facingMode: "environment" });
-        })
-        .catch((err: unknown) => {
-          // If environment camera fails, only try user camera if it's NOT a NotFoundError
-          // NotFoundError means no camera exists, so trying another won't help
-          if (isNotFoundError(err)) {
-            // No camera found, don't try user camera
-            throw err;
-          }
-          // Only log non-NotFoundError errors for debugging
-          console.error(
-            "Error with environment camera, trying user camera:",
-            err
-          );
-          return tryStartScanner({ facingMode: "user" });
-        })
-        .catch((err: unknown) => {
-          // All camera attempts failed
-          // Extract error information from various possible formats
-          let errorName = "";
-          let errorMessage = "";
+          })
+          .catch((err: unknown) => {
+            // If environment camera fails, only try user camera if it's NOT a NotFoundError
+            // NotFoundError means no camera exists, so trying another won't help
+            if (isNotFoundError(err)) {
+              // No camera found, don't try user camera
+              throw err;
+            }
+            // Only log non-NotFoundError errors for debugging
+            console.error(
+              "Error with environment camera, trying user camera:",
+              err
+            );
+            return tryStartScanner({ facingMode: "user" });
+          })
+          .catch((err: unknown) => {
+            // Final error handling
+            handleCameraError(err);
+          });
+      }
 
-          if (err instanceof Error) {
-            errorName = err.name || "";
-            errorMessage = err.message || "";
-          } else if (typeof err === "string") {
-            errorMessage = err;
-          } else if (err && typeof err === "object") {
-            errorName = (err as any).name || "";
-            errorMessage = (err as any).message || String(err);
-          } else {
-            errorMessage = String(err);
-          }
+      // Helper function to handle camera errors
+      const handleCameraError = (err: unknown) => {
+        // Extract error information from various possible formats
+        let errorName = "";
+        let errorMessage = "";
 
-          // Check error name and message for different error types
-          // The html5-qrcode library may format errors as "Error getting userMedia, error = NotFoundError: ..."
-          const fullErrorText = `${errorName} ${errorMessage}`.toLowerCase();
+        if (err instanceof Error) {
+          errorName = err.name || "";
+          errorMessage = err.message || "";
+        } else if (typeof err === "string") {
+          errorMessage = err;
+        } else if (err && typeof err === "object") {
+          errorName = (err as any).name || "";
+          errorMessage = (err as any).message || String(err);
+        } else {
+          errorMessage = String(err);
+        }
+
+        // Check error name and message for different error types
+        // The html5-qrcode library may format errors as "Error getting userMedia, error = NotFoundError: ..."
+        const fullErrorText = `${errorName} ${errorMessage}`.toLowerCase();
+
+        if (
+          errorName === "NotFoundError" ||
+          fullErrorText.includes("notfounderror") ||
+          fullErrorText.includes("device not found") ||
+          fullErrorText.includes("requested device not found") ||
+          fullErrorText.includes("no camera") ||
+          fullErrorText.includes("no devices found")
+        ) {
+          // Suppress our own console errors for NotFoundError - we show a dialog instead
+          // Note: html5-qrcode library may still log errors internally, but we handle them gracefully
+          setShowNoCameraDialog(true);
+        } else {
+          // Only log unexpected errors (not NotFoundError)
+          console.error("QR Scanner error:", err);
 
           if (
-            errorName === "NotFoundError" ||
-            fullErrorText.includes("notfounderror") ||
-            fullErrorText.includes("device not found") ||
-            fullErrorText.includes("requested device not found") ||
-            fullErrorText.includes("no camera") ||
-            fullErrorText.includes("no devices found")
+            errorName === "NotAllowedError" ||
+            fullErrorText.includes("notallowederror") ||
+            fullErrorText.includes("permission denied") ||
+            fullErrorText.includes("permission")
           ) {
-            // Suppress our own console errors for NotFoundError - we show a dialog instead
-            // Note: html5-qrcode library may still log errors internally, but we handle them gracefully
-            setShowNoCameraDialog(true);
+            setError(
+              "Camera permission denied. Please allow camera access and try again, or enter pairing code manually."
+            );
+          } else if (
+            errorName === "NotReadableError" ||
+            fullErrorText.includes("notreadableerror") ||
+            fullErrorText.includes("already in use") ||
+            fullErrorText.includes("could not start video source")
+          ) {
+            setError(
+              "Camera is already in use by another application. Please close other apps and try again, or enter pairing code manually."
+            );
           } else {
-            // Only log unexpected errors (not NotFoundError)
-            console.error("QR Scanner error:", err);
-
-            if (
-              errorName === "NotAllowedError" ||
-              fullErrorText.includes("notallowederror") ||
-              fullErrorText.includes("permission denied") ||
-              fullErrorText.includes("permission")
-            ) {
-              setError(
-                "Camera permission denied. Please allow camera access and try again, or enter pairing code manually."
-              );
-            } else if (
-              errorName === "NotReadableError" ||
-              fullErrorText.includes("notreadableerror") ||
-              fullErrorText.includes("already in use") ||
-              fullErrorText.includes("could not start video source")
-            ) {
-              setError(
-                "Camera is already in use by another application. Please close other apps and try again, or enter pairing code manually."
-              );
-            } else {
-              setError(
-                "Camera access failed. Please enter pairing code manually."
-              );
-            }
-            setShowCamera(false);
+            setError(
+              "Camera access failed. Please enter pairing code manually."
+            );
           }
-        });
+          setShowCamera(false);
+        }
+      };
     }
 
     return () => {
@@ -323,8 +384,49 @@ export default function SetupPage() {
                 )}
                 {!showCamera ? (
                   <Button
-                    onClick={() => {
+                    onClick={async () => {
                       setError("");
+
+                      // Check if we're on HTTPS or localhost (required for camera access)
+                      const isSecureContext = window.isSecureContext;
+                      const isLocalhost =
+                        window.location.hostname === "localhost" ||
+                        window.location.hostname === "127.0.0.1" ||
+                        window.location.hostname === "[::1]";
+
+                      if (!isSecureContext && !isLocalhost) {
+                        setError(
+                          "Camera access requires HTTPS. Please access this page via HTTPS or use manual pairing below."
+                        );
+                        return;
+                      }
+
+                      // On mobile, request camera permission first (must be in direct response to user click)
+                      const isMobileDevice =
+                        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+                          navigator.userAgent
+                        );
+
+                      if (
+                        isMobileDevice &&
+                        navigator.mediaDevices &&
+                        navigator.mediaDevices.getUserMedia
+                      ) {
+                        try {
+                          // Request permission first - this will show the permission prompt
+                          const stream =
+                            await navigator.mediaDevices.getUserMedia({
+                              video: { facingMode: "environment" },
+                            });
+                          // Stop the stream immediately - we just needed permission
+                          stream.getTracks().forEach((track) => track.stop());
+                        } catch (err) {
+                          // Permission denied or other error - still try to open camera
+                          // The scanner will handle the error properly
+                          console.log("Permission request result:", err);
+                        }
+                      }
+
                       setShowCamera(true);
                     }}
                     className="w-full"

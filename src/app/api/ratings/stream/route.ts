@@ -68,15 +68,15 @@ export async function GET() {
           const newRatings = allRatings.filter((r) => r.id > lastId);
 
           if (newRatings.length > 0) {
-            const devices = await db.query.devices.findMany({
+            const fetchedDevices = await db.query.devices.findMany({
               where: inArray(devices.locationId, locationIds),
             });
-            const locations = vendorLocations;
+            const fetchedLocations = vendorLocations;
 
             const ratingsWithRelations = newRatings.map((rating) => ({
               ...rating,
-              device: devices.find((d) => d.id === rating.deviceId),
-              location: locations.find((l) => l.id === rating.locationId),
+              device: fetchedDevices.find((d) => d.id === rating.deviceId),
+              location: fetchedLocations.find((l) => l.id === rating.locationId),
             }));
 
             send({ type: "new", ratings: ratingsWithRelations });
