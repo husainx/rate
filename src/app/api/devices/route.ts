@@ -7,6 +7,10 @@ import { eq, and, inArray, count } from "drizzle-orm";
 import { generatePairingPin } from "@/lib/utils";
 import { randomUUID } from "crypto";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
+
 const createDeviceSchema = z.object({
   locationId: z.number(),
   label: z.string().min(1).max(80),
@@ -89,7 +93,13 @@ export async function GET(req: Request) {
       with: {
         location: {
           with: {
-            vendor: true,
+            vendor: {
+              columns: {
+                id: true,
+                name: true,
+                slug: true,
+              },
+            },
           },
         },
       },

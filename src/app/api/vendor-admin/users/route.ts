@@ -6,6 +6,10 @@ import { eq, and, or, inArray } from "drizzle-orm";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
+
 const createUserSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   email: z.string().email(),

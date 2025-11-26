@@ -4,6 +4,10 @@ import { devices, locations } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { eq, inArray } from "drizzle-orm";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
+
 // Helper function to get and validate selected vendor ID from session
 async function getSelectedVendorId(session: any): Promise<{ vendorId: number | null; error?: string }> {
   const isSuperAdmin = session.user.role === "super_admin";

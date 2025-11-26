@@ -41,7 +41,13 @@ export async function GET(req: Request) {
       with: {
         location: {
           with: {
-            vendor: true,
+            vendor: {
+              columns: {
+                id: true,
+                name: true,
+                slug: true,
+              },
+            },
           },
         },
       },
@@ -51,7 +57,13 @@ export async function GET(req: Request) {
       with: {
         location: {
           with: {
-            vendor: true,
+            vendor: {
+              columns: {
+                id: true,
+                name: true,
+                slug: true,
+              },
+            },
           },
         },
       },

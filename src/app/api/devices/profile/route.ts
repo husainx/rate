@@ -4,21 +4,42 @@ import { devices, deviceProfiles, emojiCollections, emojiItems } from "@/lib/db/
 import { z } from "zod";
 import { eq, sql } from "drizzle-orm";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 10; // Kiosk routes should be fast
+
+// Cache for emoji_collections table existence check
+let emojiCollectionsTableExistsCache: boolean | null = null;
+let emojiCollectionsTableCacheTime: number = 0;
+const EMOJI_COLLECTIONS_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+
 const getProfileSchema = z.object({
   deviceToken: z.string().uuid(),
 });
 
-// Helper function to check if emoji_collections table exists
+// Helper function to check if emoji_collections table exists (with caching)
 async function checkEmojiCollectionsTableExists(): Promise<boolean> {
+  const now = Date.now();
+  // Return cached value if still valid
+  if (emojiCollectionsTableExistsCache !== null && (now - emojiCollectionsTableCacheTime) < EMOJI_COLLECTIONS_CACHE_TTL) {
+    return emojiCollectionsTableExistsCache;
+  }
+
   try {
     await db.execute(sql`SELECT 1 FROM "emoji_collections" LIMIT 1`);
+    emojiCollectionsTableExistsCache = true;
+    emojiCollectionsTableCacheTime = now;
     return true;
   } catch (error: any) {
     // Table doesn't exist (error code 42P01)
     if (error?.code === "42P01" || error?.cause?.code === "42P01") {
+      emojiCollectionsTableExistsCache = false;
+      emojiCollectionsTableCacheTime = now;
       return false;
     }
     // Other error, assume table exists to avoid breaking queries
+    emojiCollectionsTableExistsCache = true;
+    emojiCollectionsTableCacheTime = now;
     return true;
   }
 }
@@ -40,8 +61,9 @@ export async function GET(req: Request) {
   // Check if emoji_collections table exists
   const emojiCollectionsExists = await checkEmojiCollectionsTableExists();
 
-  // Find device by token with vendor relation
-  const allDevices = await db.query.devices.findMany({
+  // Optimized: Use indexed token lookup instead of loading all devices
+  const device = await db.query.devices.findFirst({
+    where: eq(devices.token, parsed.data.deviceToken),
     with: {
       vendor: {
         with: {
@@ -50,6 +72,13 @@ export async function GET(req: Request) {
               with: {
                 items: {
                   orderBy: (items: any, { asc }: any) => [asc(items.order)],
+                  columns: {
+                    id: true,
+                    name: true,
+                    fileUrl: true,
+                    fileType: true,
+                    order: true,
+                  },
                 },
               },
             },
@@ -58,7 +87,6 @@ export async function GET(req: Request) {
       },
     },
   });
-  const device = allDevices.find((d) => d.token === parsed.data.deviceToken);
 
   if (!device) {
     return NextResponse.json({ error: "Device not found" }, { status: 404 });

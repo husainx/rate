@@ -4,6 +4,10 @@ import { devices } from "@/lib/db/schema";
 import { z } from "zod";
 import { eq, and, gt } from "drizzle-orm";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 10; // Kiosk routes should be fast
+
 const pairSchema = z.object({
   pairingToken: z.string().uuid(),
   pairingPin: z.string().length(6),
@@ -18,15 +22,14 @@ export async function POST(req: Request) {
 
   const { pairingToken, pairingPin } = parsed.data;
 
-  // Find device with matching token and PIN, and ensure token hasn't expired
-  const allDevices = await db.query.devices.findMany();
-  const device = allDevices.find(
-    (d) =>
-      d.pairingToken === pairingToken &&
-      d.pairingPin === pairingPin &&
-      d.pairingTokenExpiresAt &&
-      new Date(d.pairingTokenExpiresAt) > new Date()
-  );
+  // Optimized: Use indexed pairingToken lookup instead of loading all devices
+  const device = await db.query.devices.findFirst({
+    where: and(
+      eq(devices.pairingToken, pairingToken),
+      eq(devices.pairingPin, pairingPin),
+      gt(devices.pairingTokenExpiresAt, new Date())
+    ),
+  });
 
   if (!device) {
     return NextResponse.json(

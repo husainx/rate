@@ -4,6 +4,10 @@ import { ratings, locations, devices } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { desc, eq, inArray, and } from "drizzle-orm";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 30; // SSE streams can run longer
+
 // GET - SSE stream for live ratings feed (filtered by vendor)
 export async function GET() {
   const session = await auth();
@@ -43,15 +47,31 @@ export async function GET() {
         .orderBy(desc(ratings.createdAt))
         .limit(50);
 
-      const allDevices = await db.query.devices.findMany({
-        where: inArray(devices.locationId, locationIds),
-      });
-      const allLocations = vendorLocations;
+      // Optimized: Only fetch devices and locations needed for these ratings
+      const ratingDeviceIds = [...new Set(recentRatings.map(r => r.deviceId))];
+      const ratingLocationIds = [...new Set(recentRatings.map(r => r.locationId))];
+
+      const fetchedDevices = ratingDeviceIds.length > 0
+        ? await db.query.devices.findMany({
+            where: inArray(devices.id, ratingDeviceIds),
+            columns: {
+              id: true,
+              label: true,
+              locationId: true,
+              vendorId: true,
+            },
+          })
+        : [];
+      const fetchedLocations = vendorLocations.filter(loc => ratingLocationIds.includes(loc.id));
+
+      // Create lookup maps for O(1) access
+      const deviceMap = new Map(fetchedDevices.map(d => [d.id, d]));
+      const locationMap = new Map(fetchedLocations.map(l => [l.id, l]));
 
       const ratingsWithRelations = recentRatings.map((rating) => ({
         ...rating,
-        device: allDevices.find((d) => d.id === rating.deviceId),
-        location: allLocations.find((l) => l.id === rating.locationId),
+        device: deviceMap.get(rating.deviceId) || null,
+        location: locationMap.get(rating.locationId) || null,
       }));
 
       send({ type: "initial", ratings: ratingsWithRelations });
@@ -68,15 +88,31 @@ export async function GET() {
           const newRatings = allRatings.filter((r) => r.id > lastId);
 
           if (newRatings.length > 0) {
-            const fetchedDevices = await db.query.devices.findMany({
-              where: inArray(devices.locationId, locationIds),
-            });
-            const fetchedLocations = vendorLocations;
+            // Optimized: Only fetch devices and locations needed for new ratings
+            const newRatingDeviceIds = [...new Set(newRatings.map(r => r.deviceId))];
+            const newRatingLocationIds = [...new Set(newRatings.map(r => r.locationId))];
+
+            const fetchedDevices = newRatingDeviceIds.length > 0
+              ? await db.query.devices.findMany({
+                  where: inArray(devices.id, newRatingDeviceIds),
+                  columns: {
+                    id: true,
+                    label: true,
+                    locationId: true,
+                    vendorId: true,
+                  },
+                })
+              : [];
+            const fetchedLocations = vendorLocations.filter(loc => newRatingLocationIds.includes(loc.id));
+
+            // Create lookup maps for O(1) access
+            const deviceMap = new Map(fetchedDevices.map(d => [d.id, d]));
+            const locationMap = new Map(fetchedLocations.map(l => [l.id, l]));
 
             const ratingsWithRelations = newRatings.map((rating) => ({
               ...rating,
-              device: fetchedDevices.find((d) => d.id === rating.deviceId),
-              location: fetchedLocations.find((l) => l.id === rating.locationId),
+              device: deviceMap.get(rating.deviceId) || null,
+              location: locationMap.get(rating.locationId) || null,
             }));
 
             send({ type: "new", ratings: ratingsWithRelations });

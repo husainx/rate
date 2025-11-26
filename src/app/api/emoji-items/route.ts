@@ -8,6 +8,10 @@ import { writeFile, mkdir, unlink } from "fs/promises";
 import { join } from "path";
 import { existsSync } from "fs";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
+
 const createItemSchema = z.object({
   collectionId: z.number().int().positive(),
   name: z.string().min(1).max(120),

@@ -5,6 +5,10 @@ import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { eq, and, count } from "drizzle-orm";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
+
 const createLocationSchema = z.object({
   parentId: z.number().optional(),
   name: z.string().min(1).max(120),

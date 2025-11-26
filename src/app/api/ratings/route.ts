@@ -5,6 +5,10 @@ import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { eq, desc, gte, lte, and, count, inArray } from "drizzle-orm";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
+
 const ratingPayloadSchema = z.object({
   deviceToken: z.string().uuid(),
   score: z.number().min(1).max(5),
@@ -20,8 +24,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid payload" }, { status: 422 });
   }
 
-  const allDevices = await db.query.devices.findMany();
-  const device = allDevices.find((d) => d.token === parsed.data.deviceToken);
+  // Optimized: Use indexed token lookup instead of loading all devices
+  const device = await db.query.devices.findFirst({
+    where: eq(devices.token, parsed.data.deviceToken),
+  });
 
   if (!device) {
     return NextResponse.json({ error: "Unknown device" }, { status: 401 });
@@ -185,16 +191,33 @@ export async function GET(req: Request) {
     .limit(limit)
     .offset(offset);
 
-  // Fetch related device and location data (already filtered by vendor)
-  const allDevices = await db.query.devices.findMany({
-    where: inArray(devices.locationId, locationIds),
-  });
-  const allLocations = vendorLocations;
+  // Fetch related device and location data (optimized: only fetch needed IDs)
+  const ratingDeviceIds = [...new Set(allRatings.map(r => r.deviceId))];
+  const ratingLocationIds = [...new Set(allRatings.map(r => r.locationId))];
+
+  const fetchedDevices = ratingDeviceIds.length > 0
+    ? await db.query.devices.findMany({
+        where: inArray(devices.id, ratingDeviceIds),
+        columns: {
+          id: true,
+          label: true,
+          locationId: true,
+          vendorId: true,
+        },
+      })
+    : [];
+  const fetchedLocations = ratingLocationIds.length > 0
+    ? vendorLocations.filter(loc => ratingLocationIds.includes(loc.id))
+    : [];
+
+  // Create lookup maps for O(1) access
+  const deviceMap = new Map(fetchedDevices.map(d => [d.id, d]));
+  const locationMap = new Map(fetchedLocations.map(l => [l.id, l]));
 
   const ratingsWithRelations = allRatings.map((rating) => ({
     ...rating,
-    device: allDevices.find((d) => d.id === rating.deviceId),
-    location: allLocations.find((l) => l.id === rating.locationId),
+    device: deviceMap.get(rating.deviceId) || null,
+    location: locationMap.get(rating.locationId) || null,
   }));
 
   return NextResponse.json({

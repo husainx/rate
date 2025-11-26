@@ -5,6 +5,10 @@ import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { eq, and, inArray } from "drizzle-orm";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
+
 const createDeviceProfileSchema = z.object({
   name: z.string().min(1).max(120),
   preRatingMessage: z.string().optional(),
