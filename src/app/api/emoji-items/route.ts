@@ -71,15 +71,109 @@ export async function POST(req: Request) {
   }
 
   try {
-    const formData = await req.formData();
-    const file = formData.get("file") as File | null;
-    const collectionIdParam = formData.get("collectionId") as string | null;
-    const name = formData.get("name") as string | null;
-    const orderParam = formData.get("order") as string | null;
+    const contentType = req.headers.get("content-type") || "";
 
-    if (!file || !collectionIdParam || !name) {
+    // Check if it's JSON (existing file selection) or FormData (new upload)
+    let collectionIdParam: string | null;
+    let name: string | null;
+    let orderParam: string | null;
+    let file: File | null = null;
+    let fileUrl: string | null = null;
+    let fileType: "lottie" | "png" | null = null;
+
+    if (contentType.includes("application/json")) {
+      // Handle JSON request (selecting existing file)
+      let body: any;
+      try {
+        body = await req.json();
+      } catch (error) {
+        return NextResponse.json(
+          { error: "Invalid JSON in request body" },
+          { status: 400 }
+        );
+      }
+
+      if (!body || typeof body !== "object") {
+        return NextResponse.json(
+          { error: "Invalid request body" },
+          { status: 400 }
+        );
+      }
+
+      collectionIdParam = body.collectionId?.toString() || null;
+      name = body.name || null;
+      orderParam = body.order?.toString() || null;
+      fileUrl = body.fileUrl || null;
+      fileType = body.fileType || null;
+    } else {
+      // Handle FormData request (uploading new file)
+      const formData = await req.formData();
+      file = formData.get("file") as File | null;
+      collectionIdParam = formData.get("collectionId") as string | null;
+      name = formData.get("name") as string | null;
+      orderParam = formData.get("order") as string | null;
+    }
+
+    if (!collectionIdParam || !name) {
       return NextResponse.json(
-        { error: "Missing required fields: file, collectionId, name" },
+        { error: "Missing required fields: collectionId, name" },
+        { status: 400 }
+      );
+    }
+
+    // If using existing file, validate fileUrl and fileType
+    if (fileUrl && fileType) {
+      const collectionId = parseInt(collectionIdParam);
+      if (isNaN(collectionId)) {
+        return NextResponse.json(
+          { error: "Invalid collection ID" },
+          { status: 400 }
+        );
+      }
+
+      // Check if collection exists
+      const collection = await db.query.emojiCollections.findFirst({
+        where: eq(emojiCollections.id, collectionId),
+      });
+
+      if (!collection) {
+        return NextResponse.json(
+          { error: "Collection not found" },
+          { status: 404 }
+        );
+      }
+
+      // Verify file exists
+      const filePath = join(process.cwd(), "public", fileUrl);
+      if (!existsSync(filePath)) {
+        return NextResponse.json(
+          { error: "File not found at the specified path" },
+          { status: 404 }
+        );
+      }
+
+      // Create emoji item using existing file
+      const order = orderParam ? parseInt(orderParam) : 0;
+
+      // Type assertion - we've already validated fileUrl and fileType are not null above
+      const [item] = await db
+        .insert(emojiItems)
+        .values({
+          collectionId,
+          name,
+          fileUrl: fileUrl as string,
+          fileType: fileType as "lottie" | "png",
+          order,
+        })
+        .returning();
+
+      return NextResponse.json(item);
+    }
+
+    // Continue with file upload logic
+    if (!file) {
+      return NextResponse.json(
+        { error: "Missing required field: file or fileUrl" },
         { status: 400 }
       );
     }
@@ -106,16 +200,16 @@ export async function POST(req: Request) {
 
     // Validate file type
     const fileExtension = file.name.split(".").pop()?.toLowerCase() || "";
-    let fileType: "lottie" | "png";
+    let detectedFileType: "lottie" | "png";
 
     if (fileExtension === "lottie" || file.type === "application/json") {
-      fileType = "lottie";
+      detectedFileType = "lottie";
     } else if (
       fileExtension === "png" ||
       file.type === "image/png" ||
       file.type.startsWith("image/")
     ) {
-      fileType = "png";
+      detectedFileType = "png";
     } else {
       return NextResponse.json(
         { error: "File must be a Lottie (.lottie) or PNG (.png) file" },
@@ -124,11 +218,11 @@ export async function POST(req: Request) {
     }
 
     // Validate file size (max 10MB for lottie, 5MB for png)
-    const maxSize = fileType === "lottie" ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+    const maxSize = detectedFileType === "lottie" ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
     if (file.size > maxSize) {
       return NextResponse.json(
         {
-          error: `File size must be less than ${maxSize / 1024 / 1024}MB for ${fileType} files`,
+          error: `File size must be less than ${maxSize / 1024 / 1024}MB for ${detectedFileType} files`,
         },
         { status: 400 }
       );
@@ -157,16 +251,18 @@ export async function POST(req: Request) {
     await writeFile(filepath, buffer);
 
     // Create emoji item in database
-    const fileUrl = `/uploads/emoji/${collectionId}/${filename}`;
+    fileUrl = `/uploads/emoji/${collectionId}/${filename}`;
+    fileType = detectedFileType;
     const order = orderParam ? parseInt(orderParam) : 0;
 
+    // Type assertion - we've already set fileUrl and fileType above
     const [item] = await db
       .insert(emojiItems)
       .values({
         collectionId,
         name,
-        fileUrl,
-        fileType,
+        fileUrl: fileUrl as string,
+        fileType: fileType as "lottie" | "png",
         order,
       })
       .returning();

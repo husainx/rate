@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { vendors, users, userVendors, emojiCollections } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { z } from "zod";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
@@ -27,7 +27,23 @@ const updateVendorSchema = z.object({
   vendorAdminUserId: z.number().int().positive().optional(),
   emojiPackId: z.number().int().positive().nullable().optional(),
   pin: z.string().max(20).nullable().optional(),
+  logoUrl: z.string().max(500).nullable().optional(),
 });
+
+// Helper function to check if emoji_collections table exists
+async function checkEmojiCollectionsTableExists(): Promise<boolean> {
+  try {
+    await db.execute(sql`SELECT 1 FROM "emoji_collections" LIMIT 1`);
+    return true;
+  } catch (error: any) {
+    // Table doesn't exist (error code 42P01)
+    if (error?.code === "42P01" || error?.cause?.code === "42P01") {
+      return false;
+    }
+    // Other error, assume table exists to avoid breaking queries
+    return true;
+  }
+}
 
 // GET - List all vendors (super admin only, or own vendor for regular admins)
 export async function GET() {
@@ -35,6 +51,9 @@ export async function GET() {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  // Check if emoji_collections table exists
+  const emojiCollectionsExists = await checkEmojiCollectionsTableExists();
 
   // Super admins can see all vendors
   if (session.user.role === "super_admin") {
@@ -46,7 +65,7 @@ export async function GET() {
             user: true,
           },
         },
-        emojiPack: true,
+        ...(emojiCollectionsExists ? { emojiPack: true } : {}),
       },
     });
 
@@ -108,7 +127,7 @@ export async function GET() {
         const vendorFromId = await db.query.vendors.findFirst({
           where: eq(vendors.id, vendorId),
           with: {
-            emojiPack: true,
+            ...(emojiCollectionsExists ? { emojiPack: true } : {}),
           },
         });
 
@@ -137,7 +156,7 @@ export async function GET() {
     const vendor = await db.query.vendors.findFirst({
       where: eq(vendors.id, parseInt(session.user.vendorId)),
       with: {
-        emojiPack: true,
+        ...(emojiCollectionsExists ? { emojiPack: true } : {}),
       },
     });
     return NextResponse.json(vendor ? [vendor] : []);
@@ -488,6 +507,20 @@ export async function PUT(req: Request) {
       if (pin !== undefined) {
         updateData.pin = pin;
       }
+      // Handle logoUrl if provided
+      if (parsed.data.logoUrl !== undefined) {
+        // If setting a logoUrl, verify the file exists
+        if (parsed.data.logoUrl) {
+          const logoPath = join(process.cwd(), "public", parsed.data.logoUrl);
+          if (!existsSync(logoPath)) {
+            return NextResponse.json(
+              { error: "Logo file not found at the specified path" },
+              { status: 404 }
+            );
+          }
+        }
+        updateData.logoUrl = parsed.data.logoUrl;
+      }
     } else if (isVendorAdmin && pin !== undefined) {
       // Vendor admin can only update PIN (if provided)
       // Authorization was already checked above
@@ -505,10 +538,11 @@ export async function PUT(req: Request) {
     }
 
     // Fetch updated vendor with relations
+    const emojiCollectionsExists = await checkEmojiCollectionsTableExists();
     const updatedWithRelations = await db.query.vendors.findFirst({
       where: eq(vendors.id, id),
       with: {
-        emojiPack: true,
+        ...(emojiCollectionsExists ? { emojiPack: true } : {}),
       },
     });
 

@@ -2,11 +2,26 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { devices, deviceProfiles, emojiCollections, emojiItems } from "@/lib/db/schema";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const getProfileSchema = z.object({
   deviceToken: z.string().uuid(),
 });
+
+// Helper function to check if emoji_collections table exists
+async function checkEmojiCollectionsTableExists(): Promise<boolean> {
+  try {
+    await db.execute(sql`SELECT 1 FROM "emoji_collections" LIMIT 1`);
+    return true;
+  } catch (error: any) {
+    // Table doesn't exist (error code 42P01)
+    if (error?.code === "42P01" || error?.cause?.code === "42P01") {
+      return false;
+    }
+    // Other error, assume table exists to avoid breaking queries
+    return true;
+  }
+}
 
 // GET - Get device profile by device token (for kiosk)
 export async function GET(req: Request) {
@@ -22,18 +37,23 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Invalid device token" }, { status: 422 });
   }
 
+  // Check if emoji_collections table exists
+  const emojiCollectionsExists = await checkEmojiCollectionsTableExists();
+
   // Find device by token with vendor relation
   const allDevices = await db.query.devices.findMany({
     with: {
       vendor: {
         with: {
-          emojiPack: {
-            with: {
-              items: {
-                orderBy: (items: any, { asc }: any) => [asc(items.order)],
+          ...(emojiCollectionsExists ? {
+            emojiPack: {
+              with: {
+                items: {
+                  orderBy: (items: any, { asc }: any) => [asc(items.order)],
+                },
               },
             },
-          },
+          } : {}),
         },
       },
     },

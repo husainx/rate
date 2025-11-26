@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LottieAnimation } from "@/components/ui/lottie-animation";
-import { Upload, Plus, Trash2, Edit, Image as ImageIcon, Loader2 } from "lucide-react";
+import { Upload, Plus, Trash2, Edit, Image as ImageIcon, Loader2, RefreshCw, Folder } from "lucide-react";
 import Image from "next/image";
 
 interface EmojiItem {
@@ -76,6 +76,15 @@ export default function EmojiCollectionsPage() {
     order: 0,
   });
   const [uploadedFiles, setUploadedFiles] = useState<string[]>([]);
+  const [availableFiles, setAvailableFiles] = useState<Array<{
+    path: string;
+    url: string;
+    name: string;
+    type: "lottie" | "png";
+    size?: number;
+    modified?: Date;
+  }>>([]);
+  const [loadingFiles, setLoadingFiles] = useState(false);
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -190,6 +199,45 @@ export default function EmojiCollectionsPage() {
         fileInputRef.current.value = "";
       }
       fetchCollections();
+      loadAvailableFiles(); // Refresh available files
+    } catch (err: any) {
+      setError(err.message || "An unexpected error occurred");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleSelectExistingFile = async (fileUrl: string, fileName: string, fileType: "lottie" | "png") => {
+    if (!selectedCollection || !newItem.name) {
+      setError("Please enter an emoji name first");
+      return;
+    }
+
+    setUploading(true);
+    setError("");
+
+    try {
+      const res = await fetch("/api/emoji-items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          collectionId: selectedCollection,
+          name: newItem.name,
+          fileUrl: fileUrl,
+          fileType: fileType,
+          order: newItem.order,
+        }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to add emoji");
+      }
+
+      setNewItem({ name: "", order: 0 });
+      fetchCollections();
+      loadAvailableFiles(); // Refresh available files
+      setError(""); // Clear any errors
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred");
     } finally {
@@ -242,9 +290,28 @@ export default function EmojiCollectionsPage() {
     }
   };
 
+  const loadAvailableFiles = async () => {
+    setLoadingFiles(true);
+    try {
+      const res = await fetch("/api/emoji-files");
+      if (res.ok) {
+        const files = await res.json();
+        setAvailableFiles(files);
+      } else {
+        setError("Failed to load available emoji files");
+      }
+    } catch (error) {
+      console.error("Failed to load available files:", error);
+      setError("Failed to load available emoji files");
+    } finally {
+      setLoadingFiles(false);
+    }
+  };
+
   useEffect(() => {
     if (showItemDialog && selectedCollection) {
       loadUploadedFiles();
+      loadAvailableFiles();
     }
   }, [showItemDialog, selectedCollection]);
 
@@ -507,42 +574,102 @@ export default function EmojiCollectionsPage() {
               </div>
             )}
             {selectedCollection && (
-              <div className="space-y-2">
-                <Label>Select from Uploaded Files</Label>
-                <div className="grid grid-cols-3 gap-2 max-h-64 overflow-y-auto p-2 border border-border rounded-md">
-                  {collections
-                    .find((c) => c.id === selectedCollection)
-                    ?.items.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          // Re-upload the same file URL - this would need a different approach
-                          // For now, just show the existing items
-                        }}
-                        className="relative aspect-square border border-border rounded p-2 hover:bg-muted transition-colors"
-                      >
-                        {item.fileType === "lottie" ? (
-                          <LottieAnimation
-                            src={item.fileUrl}
-                            className="w-full h-full"
-                            loop={true}
-                            autoplay={false}
-                          />
-                        ) : (
-                          <Image
-                            src={item.fileUrl}
-                            alt={item.name}
-                            fill
-                            className="object-contain"
-                          />
-                        )}
-                      </button>
-                    ))}
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="flex items-center gap-2">
+                      <Folder className="h-4 w-4" />
+                      Select from Uploaded Files in /uploads/emoji
+                    </Label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={loadAvailableFiles}
+                      disabled={loadingFiles}
+                      className="h-8"
+                    >
+                      <RefreshCw className={`h-4 w-4 ${loadingFiles ? "animate-spin" : ""}`} />
+                    </Button>
+                  </div>
+                  {loadingFiles ? (
+                    <div className="flex items-center justify-center p-8">
+                      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                    </div>
+                  ) : availableFiles.length === 0 ? (
+                    <p className="text-sm text-muted-foreground p-4 text-center border border-border rounded-md">
+                      No emoji files found in /uploads/emoji folder
+                    </p>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3 max-h-96 overflow-y-auto p-3 border border-border rounded-md bg-muted/30">
+                        {availableFiles.map((file, index) => {
+                          const isAlreadyInCollection = collections
+                            .find((c) => c.id === selectedCollection)
+                            ?.items.some((item) => item.fileUrl === file.url);
+
+                          const folderPath = file.path.includes("/")
+                            ? file.path.substring(0, file.path.lastIndexOf("/"))
+                            : "root";
+
+                          return (
+                            <div key={index} className="flex flex-col">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (!isAlreadyInCollection && newItem.name) {
+                                    handleSelectExistingFile(file.url, file.name, file.type);
+                                  }
+                                }}
+                                disabled={isAlreadyInCollection || uploading || !newItem.name}
+                                className={`relative aspect-square border-2 rounded p-2 transition-all ${
+                                  isAlreadyInCollection
+                                    ? "border-muted bg-muted/50 opacity-50 cursor-not-allowed"
+                                    : "border-border hover:border-primary hover:bg-primary/10 cursor-pointer"
+                                } ${uploading || !newItem.name ? "opacity-50 cursor-not-allowed" : ""}`}
+                                title={isAlreadyInCollection ? "Already in collection" : `${file.name} (${folderPath})`}
+                              >
+                                {file.type === "lottie" ? (
+                                  <LottieAnimation
+                                    src={file.url}
+                                    className="w-full h-full"
+                                    loop={true}
+                                    autoplay={false}
+                                  />
+                                ) : (
+                                  <Image
+                                    src={file.url}
+                                    alt={file.name}
+                                    fill
+                                    className="object-contain"
+                                  />
+                                )}
+                                {isAlreadyInCollection && (
+                                  <div className="absolute inset-0 flex items-center justify-center bg-background/80 rounded">
+                                    <span className="text-xs text-muted-foreground">Added</span>
+                                  </div>
+                                )}
+                              </button>
+                              <p className="text-xs text-muted-foreground mt-1 truncate" title={file.name}>
+                                {file.name}
+                              </p>
+                              {folderPath !== "root" && (
+                                <p className="text-xs text-muted-foreground/70 truncate" title={folderPath}>
+                                  /{folderPath}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {availableFiles.length} file(s) found in /uploads/emoji (including subfolders).
+                        Click on an emoji to add it to the collection.
+                        Files already in this collection are disabled. Enter an emoji name above first.
+                      </p>
+                    </>
+                  )}
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Click on an emoji above to use it. To add a new file, use the upload button above.
-                </p>
               </div>
             )}
           </div>

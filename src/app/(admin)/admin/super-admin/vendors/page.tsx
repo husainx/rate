@@ -35,6 +35,9 @@ import {
   EyeOff,
   Upload,
   Loader2,
+  Folder,
+  RefreshCw,
+  Image as ImageIcon,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import Image from "next/image";
@@ -99,6 +102,17 @@ export default function SuperAdminVendorsPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState<number | null>(null);
   const [showPin, setShowPin] = useState(false);
+  const [showLogoSelector, setShowLogoSelector] = useState<number | null>(null);
+  const [availableLogos, setAvailableLogos] = useState<
+    Array<{
+      path: string;
+      url: string;
+      name: string;
+      size?: number;
+      modified?: Date;
+    }>
+  >([]);
+  const [loadingLogos, setLoadingLogos] = useState(false);
   const fileInputRefs = useRef<{ [key: number]: HTMLInputElement | null }>({});
 
   useEffect(() => {
@@ -292,6 +306,57 @@ export default function SuperAdminVendorsPage() {
     });
   };
 
+  const loadAvailableLogos = async () => {
+    setLoadingLogos(true);
+    try {
+      const res = await fetch("/api/vendor-logos");
+      if (res.ok) {
+        const logos = await res.json();
+        setAvailableLogos(logos);
+      } else {
+        console.error("Failed to load available logos");
+      }
+    } catch (error) {
+      console.error("Failed to load available logos:", error);
+    } finally {
+      setLoadingLogos(false);
+    }
+  };
+
+  const handleSelectLogo = (vendorId: number, logoUrl: string) => {
+    setUploadingLogo(vendorId);
+    setShowLogoSelector(null);
+
+    fetch("/api/vendors", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: vendorId,
+        logoUrl: logoUrl,
+      }),
+    })
+      .then(async (res) => {
+        if (res.ok) {
+          const data = await res.json();
+          setVendors((prev) =>
+            prev.map((v) =>
+              v.id === vendorId ? { ...v, logoUrl: data.logoUrl } : v
+            )
+          );
+        } else {
+          const error = await res.json();
+          alert(error.error || "Failed to update logo");
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to update logo:", error);
+        alert("Failed to update logo");
+      })
+      .finally(() => {
+        setUploadingLogo(null);
+      });
+  };
+
   const handleLogoUpload = async (
     vendorId: number,
     e: React.ChangeEvent<HTMLInputElement>
@@ -318,6 +383,8 @@ export default function SuperAdminVendorsPage() {
             v.id === vendorId ? { ...v, logoUrl: data.logoUrl } : v
           )
         );
+        // Refresh available logos
+        loadAvailableLogos();
       } else {
         const error = await res.json();
         alert(error.error || "Failed to upload logo");
@@ -331,6 +398,11 @@ export default function SuperAdminVendorsPage() {
         fileInputRefs.current[vendorId]!.value = "";
       }
     }
+  };
+
+  const openLogoSelector = (vendorId: number) => {
+    setShowLogoSelector(vendorId);
+    loadAvailableLogos();
   };
 
   // Copy button component
@@ -827,7 +899,7 @@ export default function SuperAdminVendorsPage() {
                             <Building2 className="h-10 w-10 text-muted-foreground" />
                           )}
                         </div>
-                        <div className="flex-1">
+                        <div className="flex-1 space-y-2">
                           <input
                             ref={(el) => {
                               fileInputRefs.current[vendor.id] = el;
@@ -838,28 +910,40 @@ export default function SuperAdminVendorsPage() {
                             className="hidden"
                             id={`logo-upload-${vendor.id}`}
                           />
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              fileInputRefs.current[vendor.id]?.click()
-                            }
-                            disabled={uploadingLogo === vendor.id}
-                            className="w-full"
-                          >
-                            {uploadingLogo === vendor.id ? (
-                              <>
-                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                Uploading...
-                              </>
-                            ) : (
-                              <>
-                                <Upload className="h-4 w-4 mr-2" />
-                                {vendor.logoUrl ? "Update Logo" : "Upload Logo"}
-                              </>
-                            )}
-                          </Button>
-                          <p className="text-xs text-muted-foreground mt-1">
+                          <div className="flex gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                fileInputRefs.current[vendor.id]?.click()
+                              }
+                              disabled={uploadingLogo === vendor.id}
+                              className="flex-1"
+                            >
+                              {uploadingLogo === vendor.id ? (
+                                <>
+                                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                  Uploading...
+                                </>
+                              ) : (
+                                <>
+                                  <Upload className="h-4 w-4 mr-2" />
+                                  Upload
+                                </>
+                              )}
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openLogoSelector(vendor.id)}
+                              disabled={uploadingLogo === vendor.id}
+                              className="flex-1"
+                            >
+                              <Folder className="h-4 w-4 mr-2" />
+                              Select
+                            </Button>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
                             JPG, PNG or GIF. Max 5MB.
                           </p>
                         </div>
@@ -930,6 +1014,81 @@ export default function SuperAdminVendorsPage() {
           </div>
         )}
       </div>
+
+      {/* Logo Selector Dialog */}
+      <Dialog
+        open={showLogoSelector !== null}
+        onOpenChange={(open) => !open && setShowLogoSelector(null)}
+      >
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <Folder className="h-5 w-5" />
+                Select Logo from /uploads/vendors
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={loadAvailableLogos}
+                disabled={loadingLogos}
+                className="h-8"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${loadingLogos ? "animate-spin" : ""}`}
+                />
+              </Button>
+            </DialogTitle>
+            <DialogDescription>
+              Select a logo from the uploaded files in /uploads/vendors folder
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {loadingLogos ? (
+              <div className="flex items-center justify-center p-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : availableLogos.length === 0 ? (
+              <p className="text-sm text-muted-foreground p-4 text-center border border-border rounded-md">
+                No logo files found in /uploads/vendors folder
+              </p>
+            ) : (
+              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-3 max-h-96 overflow-y-auto p-3 border border-border rounded-md bg-muted/30">
+                {availableLogos.map((logo, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    onClick={() => {
+                      if (showLogoSelector !== null) {
+                        handleSelectLogo(showLogoSelector, logo.url);
+                      }
+                    }}
+                    disabled={uploadingLogo !== null}
+                    className="relative aspect-square border-2 rounded p-2 transition-all border-border hover:border-primary hover:bg-primary/10 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    title={logo.name}
+                  >
+                    <Image
+                      src={logo.url}
+                      alt={logo.name}
+                      fill
+                      className="object-contain rounded"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {availableLogos.length} logo file(s) found. Click on a logo to
+              select it.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowLogoSelector(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminLayout>
   );
 }
