@@ -246,7 +246,7 @@ export default function KioskPage() {
         .catch((error) => {
           console.error("[Kiosk] Exit check error:", error);
         });
-    }, 5000); // Check every 5 seconds for exit requests (more frequent for immediate response)
+    }, 30 * 60 * 1000); // Check every 30 minutes for exit requests
 
     return () => {
       clearInterval(heartbeatInterval);

@@ -49,6 +49,7 @@ const superAdminNavigation = [
 
 const vendorAdminNavigation = [
   { name: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { name: "Users", href: "/admin/users", icon: Users },
   { name: "Devices", href: "/admin/devices", icon: Smartphone },
   { name: "Locations", href: "/admin/locations", icon: MapPin },
   { name: "Location Types", href: "/admin/location-types", icon: Tag },
