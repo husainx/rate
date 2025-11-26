@@ -8,6 +8,10 @@ import { writeFile, mkdir, readdir, unlink } from "fs/promises";
 import { join } from "path";
 import { existsSync } from "fs";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
+
 const createCollectionSchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().optional().nullable(),
@@ -34,9 +38,24 @@ export async function GET(req: Request) {
       // Super admin can see all collections
       collections = await db.query.emojiCollections.findMany({
         with: {
-          vendor: true,
+          vendor: {
+            columns: {
+              id: true,
+              name: true,
+              slug: true,
+            },
+          },
           items: {
             orderBy: (items: any, { asc }: any) => [asc(items.order)],
+            columns: {
+              id: true,
+              name: true,
+              fileUrl: true,
+              fileType: true,
+              order: true,
+              collectionId: true,
+              createdAt: true,
+            },
           },
         },
         orderBy: (collections, { asc }) => [asc(collections.name)],
@@ -64,9 +83,24 @@ export async function GET(req: Request) {
             : [])
         ),
         with: {
-          vendor: true,
+          vendor: {
+            columns: {
+              id: true,
+              name: true,
+              slug: true,
+            },
+          },
           items: {
             orderBy: (items: any, { asc }: any) => [asc(items.order)],
+            columns: {
+              id: true,
+              name: true,
+              fileUrl: true,
+              fileType: true,
+              order: true,
+              collectionId: true,
+              createdAt: true,
+            },
           },
         },
         orderBy: (collections, { asc }) => [asc(collections.name)],

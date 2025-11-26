@@ -4,6 +4,10 @@ import { devices } from "@/lib/db/schema";
 import { z } from "zod";
 import { eq, inArray } from "drizzle-orm";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 10; // Kiosk routes should be fast
+
 // Support both single device token and batch of tokens
 const singleHeartbeatSchema = z.object({
   deviceToken: z.string().uuid(),
@@ -31,11 +35,10 @@ export async function POST(req: Request) {
   if ("deviceTokens" in parsed.data) {
     const { deviceTokens } = parsed.data;
 
-    // Fetch all devices in one query
-    const allDevices = await db.query.devices.findMany();
-    const matchingDevices = allDevices.filter((d) =>
-      deviceTokens.includes(d.token)
-    );
+    // Fetch matching devices using indexed token field (optimized)
+    const matchingDevices = await db.query.devices.findMany({
+      where: inArray(devices.token, deviceTokens),
+    });
 
     if (matchingDevices.length === 0) {
       return NextResponse.json({ error: "No matching devices found" }, { status: 401 });
@@ -57,8 +60,9 @@ export async function POST(req: Request) {
 
   // Handle single device request (backward compatible)
   const { deviceToken } = parsed.data;
-  const allDevices = await db.query.devices.findMany();
-  const device = allDevices.find((d) => d.token === deviceToken);
+  const device = await db.query.devices.findFirst({
+    where: eq(devices.token, deviceToken),
+  });
 
   if (!device) {
     return NextResponse.json({ error: "Unknown device" }, { status: 401 });

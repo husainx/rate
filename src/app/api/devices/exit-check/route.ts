@@ -3,6 +3,10 @@ import { db } from "@/lib/db";
 import { devices } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 10; // Kiosk routes should be fast
+
 // GET - Check if device should exit kiosk mode (devices poll this)
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -15,9 +19,10 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Device token required" }, { status: 400 });
   }
 
-  // Find device by token to validate
-  const allDevices = await db.query.devices.findMany();
-  const device = allDevices.find((d) => d.token === deviceToken);
+  // Find device by token to validate (optimized query using indexed token field)
+  const device = await db.query.devices.findFirst({
+    where: eq(devices.token, deviceToken),
+  });
 
   if (!device) {
     console.log("[Exit Check API] Error: Unknown device");

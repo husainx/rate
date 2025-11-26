@@ -1,6 +1,6 @@
 import {
   pgTable, serial, integer, varchar, boolean,
-  timestamp, uuid, text, unique,
+  timestamp, uuid, text, unique, index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
@@ -50,7 +50,11 @@ export const locations = pgTable("locations", {
   typeId: integer("type_id").references(() => locationTypes.id).notNull(),
   vendorId: integer("vendor_id").references(() => vendors.id).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => ({
+  vendorIdIdx: index("locations_vendor_id_idx").on(table.vendorId),
+  parentIdIdx: index("locations_parent_id_idx").on(table.parentId),
+  vendorParentIdx: index("locations_vendor_parent_idx").on(table.vendorId, table.parentId),
+}));
 
 export const deviceProfiles = pgTable("device_profiles", {
   id: serial("id").primaryKey(),
@@ -77,7 +81,13 @@ export const devices = pgTable("devices", {
   pingRequestedAt: timestamp("ping_requested_at"), // Timestamp when admin requests ping
   exitRequestedAt: timestamp("exit_requested_at"), // Timestamp when admin requests device to exit kiosk
   active: boolean("active").default(true),
-});
+}, (table) => ({
+  vendorIdIdx: index("devices_vendor_id_idx").on(table.vendorId),
+  locationIdIdx: index("devices_location_id_idx").on(table.locationId),
+  activeIdx: index("devices_active_idx").on(table.active),
+  vendorLocationIdx: index("devices_vendor_location_idx").on(table.vendorId, table.locationId),
+  tokenIdx: index("devices_token_idx").on(table.token),
+}));
 
 export const ratings = pgTable("ratings", {
   id: serial("id").primaryKey(),
@@ -89,7 +99,15 @@ export const ratings = pgTable("ratings", {
   customerName: varchar("customer_name", { length: 120 }),
   contact: varchar("contact", { length: 160 }),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => ({
+  vendorIdIdx: index("ratings_vendor_id_idx").on(table.vendorId),
+  locationIdIdx: index("ratings_location_id_idx").on(table.locationId),
+  deviceIdIdx: index("ratings_device_id_idx").on(table.deviceId),
+  createdAtIdx: index("ratings_created_at_idx").on(table.createdAt),
+  vendorCreatedIdx: index("ratings_vendor_created_idx").on(table.vendorId, table.createdAt),
+  locationCreatedIdx: index("ratings_location_created_idx").on(table.locationId, table.createdAt),
+  vendorLocationCreatedIdx: index("ratings_vendor_location_created_idx").on(table.vendorId, table.locationId, table.createdAt),
+}));
 
 // Junction table for many-to-many relationship between users and vendors
 export const userVendors = pgTable("user_vendors", {
@@ -100,6 +118,8 @@ export const userVendors = pgTable("user_vendors", {
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => ({
   uniqueUserVendor: unique().on(table.userId, table.vendorId),
+  userIdIdx: index("user_vendors_user_id_idx").on(table.userId),
+  vendorIdIdx: index("user_vendors_vendor_id_idx").on(table.vendorId),
 }));
 
 // Emoji collections table
@@ -123,7 +143,9 @@ export const emojiItems = pgTable("emoji_items", {
   fileType: varchar("file_type", { length: 20 }).notNull(), // "lottie" or "png"
   order: integer("order").default(0), // Display order within collection
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => ({
+  collectionIdIdx: index("emoji_items_collection_id_idx").on(table.collectionId),
+}));
 
 // Relations
 export const vendorsRelations = relations(vendors, ({ many, one }) => ({

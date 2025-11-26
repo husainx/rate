@@ -3,11 +3,15 @@ import { db } from "@/lib/db";
 import { vendors, users, userVendors, emojiCollections } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { z } from "zod";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, inArray } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
 import { existsSync } from "fs";
+
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
 
 const createVendorSchema = z.object({
   name: z.string().min(1).max(120),
@@ -30,17 +34,34 @@ const updateVendorSchema = z.object({
   logoUrl: z.string().max(500).nullable().optional(),
 });
 
-// Helper function to check if emoji_collections table exists
+// Cache for emoji_collections table existence check
+let emojiCollectionsTableExistsCache: boolean | null = null;
+let emojiCollectionsTableCacheTime: number = 0;
+const EMOJI_COLLECTIONS_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+
+// Helper function to check if emoji_collections table exists (with caching)
 async function checkEmojiCollectionsTableExists(): Promise<boolean> {
+  const now = Date.now();
+  // Return cached value if still valid
+  if (emojiCollectionsTableExistsCache !== null && (now - emojiCollectionsTableCacheTime) < EMOJI_COLLECTIONS_CACHE_TTL) {
+    return emojiCollectionsTableExistsCache;
+  }
+
   try {
     await db.execute(sql`SELECT 1 FROM "emoji_collections" LIMIT 1`);
+    emojiCollectionsTableExistsCache = true;
+    emojiCollectionsTableCacheTime = now;
     return true;
   } catch (error: any) {
     // Table doesn't exist (error code 42P01)
     if (error?.code === "42P01" || error?.cause?.code === "42P01") {
+      emojiCollectionsTableExistsCache = false;
+      emojiCollectionsTableCacheTime = now;
       return false;
     }
     // Other error, assume table exists to avoid breaking queries
+    emojiCollectionsTableExistsCache = true;
+    emojiCollectionsTableCacheTime = now;
     return true;
   }
 }
@@ -57,38 +78,82 @@ export async function GET() {
 
   // Super admins can see all vendors
   if (session.user.role === "super_admin") {
+    // Optimize: Load vendors first, then fetch vendor admins separately to avoid deep nesting
     const allVendors = await db.query.vendors.findMany({
       orderBy: (vendors, { asc }) => [asc(vendors.name)],
       with: {
-        userVendors: {
-          with: {
-            user: true,
-          },
-        },
         ...(emojiCollectionsExists ? { emojiPack: true } : {}),
       },
     });
 
+    // Fetch vendor admins in optimized queries
+    const vendorIds = allVendors.map(v => v.id);
+    let vendorAdminsMap: Map<number, any> = new Map();
+
+    if (vendorIds.length > 0) {
+      // Get vendor admin users for all vendors in one query (users with vendorId matching)
+      const vendorAdminUsers = await db.query.users.findMany({
+        where: and(
+          eq(users.role, "vendor_admin"),
+          inArray(users.vendorId, vendorIds)
+        ),
+        columns: {
+          id: true,
+          name: true,
+          email: true,
+          vendorId: true,
+        },
+      });
+
+      // Map vendor admins by vendorId (prefer users with matching vendorId)
+      vendorAdminUsers.forEach((user: any) => {
+        if (user.vendorId && !vendorAdminsMap.has(user.vendorId)) {
+          vendorAdminsMap.set(user.vendorId, {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+          });
+        }
+      });
+
+      // Also check userVendors junction table for vendor admins
+      const userVendorAdmins = await db.query.userVendors.findMany({
+        where: and(
+          inArray(userVendors.vendorId, vendorIds),
+          eq(userVendors.role, "vendor_admin")
+        ),
+        with: {
+          user: {
+            columns: {
+              id: true,
+              name: true,
+              email: true,
+              vendorId: true,
+            },
+          },
+        },
+      });
+
+      // Add vendor admins from junction table (prefer users with matching vendorId)
+      userVendorAdmins.forEach((uv: any) => {
+        if (uv.user) {
+          // Prefer user with matching vendorId, otherwise use first found
+          if (uv.user.vendorId === uv.vendorId || !vendorAdminsMap.has(uv.vendorId)) {
+            vendorAdminsMap.set(uv.vendorId, {
+              id: uv.user.id,
+              name: uv.user.name,
+              email: uv.user.email,
+            });
+          }
+        }
+      });
+    }
+
     // Transform to include vendor admin info
-    const vendorsWithAdmin = allVendors.map((vendor) => {
-      // Find vendor_admin users for this vendor
-      const vendorAdmins = (vendor.userVendors || [])
-        .filter((uv: any) => uv.user?.role === "vendor_admin")
-        .map((uv: any) => uv.user)
-        .filter(Boolean) || [];
-
-      // Get primary vendor admin (user with vendorId matching this vendor)
-      const primaryAdmin = vendorAdmins.find((u: any) => u?.vendorId === vendor.id) || vendorAdmins[0];
-
-      return {
-        ...vendor,
-        vendorAdmin: primaryAdmin ? {
-          id: primaryAdmin.id,
-          name: primaryAdmin.name,
-          email: primaryAdmin.email,
-        } : null,
-      };
-    });
+    const vendorsWithAdmin = allVendors.map((vendor) => ({
+      ...vendor,
+      vendorAdmin: vendorAdminsMap.get(vendor.id) || null,
+    }));
 
     return NextResponse.json(vendorsWithAdmin);
   }

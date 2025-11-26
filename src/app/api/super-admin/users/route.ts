@@ -5,6 +5,10 @@ import { auth } from "@/lib/auth";
 import { eq, and } from "drizzle-orm";
 import { z } from "zod";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
+
 const vendorRoleSchema = z.object({
   vendorId: z.number().int().positive(),
   role: z.enum(["vendor_admin", "user"]),
@@ -34,10 +38,22 @@ export async function GET(req: Request) {
   try {
     const queryOptions: any = {
       with: {
-        vendor: true,
+        vendor: {
+          columns: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
         userVendors: {
           with: {
-            vendor: true,
+            vendor: {
+              columns: {
+                id: true,
+                name: true,
+                slug: true,
+              },
+            },
           },
         },
       },

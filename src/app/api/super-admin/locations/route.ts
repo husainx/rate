@@ -4,6 +4,10 @@ import { locations } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { eq } from "drizzle-orm";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
+
 // GET - List all locations (super admin only), optionally filtered by vendor
 export async function GET(req: Request) {
   const session = await auth();

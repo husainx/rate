@@ -4,6 +4,10 @@ import { devices, locations } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { eq, inArray } from "drizzle-orm";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 10; // Kiosk routes should be fast
+
 // Helper function to get and validate selected vendor ID from session
 async function getSelectedVendorId(session: any): Promise<{ vendorId: number | null; error?: string }> {
   const isSuperAdmin = session.user.role === "super_admin";
@@ -105,9 +109,11 @@ export async function POST(req: Request) {
   const now = new Date();
   console.log("[Ping API] POST: Setting ping requests for", deviceTokens.length, "devices");
 
-  // Get device IDs from tokens
-  const allDevices = await db.query.devices.findMany();
-  const devicesToPing = allDevices.filter(d => deviceTokens.includes(d.token));
+  // Get device IDs from tokens (optimized query using indexed token field)
+  const devicesToPing = await db.query.devices.findMany({
+    where: inArray(devices.token, deviceTokens),
+    columns: { id: true },
+  });
   const deviceIds = devicesToPing.map(d => d.id);
 
   if (deviceIds.length > 0) {
@@ -137,9 +143,10 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Device token required" }, { status: 400 });
   }
 
-  // Find device by token to validate
-  const allDevices = await db.query.devices.findMany();
-  const device = allDevices.find((d) => d.token === deviceToken);
+  // Find device by token to validate (optimized query using indexed token field)
+  const device = await db.query.devices.findFirst({
+    where: eq(devices.token, deviceToken),
+  });
 
   if (!device) {
     console.log("[Ping API] Error: Unknown device");

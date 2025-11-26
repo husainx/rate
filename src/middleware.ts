@@ -3,14 +3,6 @@ import { NextResponse } from "next/server";
 
 export default auth((req) => {
   const { nextUrl } = req;
-  // Check if user exists and is valid (has required properties like id and email)
-  const user = req.auth?.user;
-  const isLoggedIn = !!(user && user.id && user.email);
-  const userRole = user?.role;
-
-  const isOnAdmin = nextUrl.pathname.startsWith("/admin");
-  const isOnLogin = nextUrl.pathname.startsWith("/admin/login");
-  const isAdminRoot = nextUrl.pathname === "/admin";
 
   // Public API routes that don't require user authentication
   // (they use device tokens or pairing tokens instead)
@@ -32,6 +24,21 @@ export default auth((req) => {
   // Ratings POST endpoint is public (uses device token)
   const isRatingsPost = nextUrl.pathname === "/api/ratings" &&
     (req.method === "POST" || req.method === "OPTIONS");
+
+  // Skip auth check for public routes to avoid timeout
+  // This prevents database queries and cookie reads for routes that don't need auth
+  if (isPublicApiRoute || isRatingsPost) {
+    return NextResponse.next();
+  }
+
+  // Check if user exists and is valid (has required properties like id and email)
+  const user = req.auth?.user;
+  const isLoggedIn = !!(user && user.id && user.email);
+  const userRole = user?.role;
+
+  const isOnAdmin = nextUrl.pathname.startsWith("/admin");
+  const isOnLogin = nextUrl.pathname.startsWith("/admin/login");
+  const isAdminRoot = nextUrl.pathname === "/admin";
 
   // Admin API routes that require authentication
   const isAdminApiRoute = nextUrl.pathname.startsWith("/api/") &&
