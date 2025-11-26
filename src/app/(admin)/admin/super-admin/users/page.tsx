@@ -1,5 +1,9 @@
 "use client";
 
+// Optimize for Vercel serverless
+export const runtime = "nodejs";
+export const maxDuration = 20;
+
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";

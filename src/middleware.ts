@@ -1,6 +1,16 @@
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
+// Optimize middleware execution time
+export const config = {
+  matcher: [
+    "/admin/:path*",
+    "/api/:path*",
+  ],
+  // Skip middleware for static files and Next.js internals
+  runtime: "nodejs",
+};
+
 export default auth((req) => {
   const { nextUrl } = req;
 
@@ -32,6 +42,7 @@ export default auth((req) => {
   }
 
   // Check if user exists and is valid (has required properties like id and email)
+  // Use optional chaining to avoid errors if auth is slow
   const user = req.auth?.user;
   const isLoggedIn = !!(user && user.id && user.email);
   const userRole = user?.role;
@@ -79,10 +90,3 @@ export default auth((req) => {
 
   return NextResponse.next();
 });
-
-export const config = {
-  matcher: [
-    "/admin/:path*",
-    "/api/:path*",
-  ],
-};
