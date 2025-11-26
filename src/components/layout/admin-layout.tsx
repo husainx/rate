@@ -26,6 +26,8 @@ import {
   Users,
   User,
   Palette,
+  Smile,
+  Settings,
 } from "lucide-react";
 
 interface AdminLayoutProps {
@@ -42,6 +44,7 @@ const superAdminNavigation = [
   { name: "Users", href: "/admin/super-admin/users", icon: Users },
   { name: "Locations", href: "/admin/super-admin/locations", icon: MapPin },
   { name: "Devices", href: "/admin/super-admin/devices", icon: Smartphone },
+  { name: "Emoji Collections", href: "/admin/emoji-collections", icon: Smile },
 ];
 
 const vendorAdminNavigation = [
@@ -52,6 +55,7 @@ const vendorAdminNavigation = [
   { name: "Device Profiles", href: "/admin/device-profiles", icon: Palette },
   { name: "Ratings", href: "/admin/ratings", icon: Star },
   { name: "Reports", href: "/admin/reports", icon: FileText },
+  { name: "Settings", href: "/admin/settings", icon: Settings },
 ];
 
 export function AdminLayout({ children }: AdminLayoutProps) {

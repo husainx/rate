@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { devices, deviceProfiles } from "@/lib/db/schema";
+import { devices, deviceProfiles, emojiCollections, emojiItems } from "@/lib/db/schema";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 
@@ -25,7 +25,17 @@ export async function GET(req: Request) {
   // Find device by token with vendor relation
   const allDevices = await db.query.devices.findMany({
     with: {
-      vendor: true,
+      vendor: {
+        with: {
+          emojiPack: {
+            with: {
+              items: {
+                orderBy: (items: any, { asc }: any) => [asc(items.order)],
+              },
+            },
+          },
+        },
+      },
     },
   });
   const device = allDevices.find((d) => d.token === parsed.data.deviceToken);
@@ -36,6 +46,44 @@ export async function GET(req: Request) {
 
   // Get vendor logo
   const vendorLogoUrl = (device.vendor as { logoUrl?: string | null } | null)?.logoUrl || null;
+
+  // Get emoji pack items if vendor has one assigned
+  const vendor = device.vendor as any;
+  const emojiPack = vendor?.emojiPack;
+  const emojiPackItems = emojiPack?.items || [];
+
+  // Map emoji items by rating number (1-5) to order value
+  // Rating 1 (worst) maps to order 4 (last emoji), Rating 5 (best) maps to order 0 (first emoji)
+  // This reverses the order so best emoji shows for best rating
+  const emojiMap: Record<number, { fileUrl: string; fileType: "lottie" | "png" } | null> = {
+    1: null,
+    2: null,
+    3: null,
+    4: null,
+    5: null,
+  };
+
+  // Map each rating (1-5) to the emoji item in reverse order
+  // Rating 1 (worst) -> Order 4 (worst emoji), Rating 5 (best) -> Order 0 (best emoji)
+  for (let rating = 1; rating <= 5; rating++) {
+    const targetOrder = 5 - rating; // Rating 1 -> order 4, Rating 2 -> order 3, ..., Rating 5 -> order 0
+
+    // Try to find item by order value first
+    let item = emojiPackItems.find((item: any) => item.order === targetOrder);
+
+    // If not found by order, use reversed array index as fallback
+    const reversedIndex = emojiPackItems.length - rating;
+    if (!item && reversedIndex >= 0 && emojiPackItems[reversedIndex]) {
+      item = emojiPackItems[reversedIndex];
+    }
+
+    if (item) {
+      emojiMap[rating as keyof typeof emojiMap] = {
+        fileUrl: item.fileUrl,
+        fileType: item.fileType,
+      };
+    }
+  }
 
   // If device has a profile, fetch it
   if (device.deviceProfileId) {
@@ -48,14 +96,18 @@ export async function GET(req: Request) {
         preRatingMessage: profile.preRatingMessage,
         postRatingMessage: profile.postRatingMessage,
         vendorLogoUrl,
+        emojiPack: emojiPackItems.length > 0 ? emojiMap : null,
+        vendorId: device.vendorId,
       });
     }
   }
 
-  // Return empty messages if no profile, but still include vendor logo
+  // Return empty messages if no profile, but still include vendor logo and emoji pack
   return NextResponse.json({
     preRatingMessage: null,
     postRatingMessage: null,
     vendorLogoUrl,
+    emojiPack: emojiPackItems.length > 0 ? emojiMap : null,
+    vendorId: device.vendorId,
   });
 }

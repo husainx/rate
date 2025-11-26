@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { LogOut, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,6 +12,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { LottieAnimation } from "@/components/ui/lottie-animation";
 import { motion, AnimatePresence } from "framer-motion";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const STORAGE_KEY = "deviceToken";
 
@@ -21,10 +29,16 @@ export default function KioskPage() {
   const [score, setScore] = useState<number | null>(null);
   const [showFeedback, setShowFeedback] = useState(false);
   const [showPostRating, setShowPostRating] = useState(false);
+  const [ratingSubmitted, setRatingSubmitted] = useState(false);
   const [deviceProfile, setDeviceProfile] = useState<{
     preRatingMessage: string | null;
     postRatingMessage: string | null;
     vendorLogoUrl: string | null;
+    emojiPack: Record<
+      number,
+      { fileUrl: string; fileType: "lottie" | "png" } | null
+    > | null;
+    vendorId?: number;
   } | null>(null);
   const [feedback, setFeedback] = useState({
     customerName: "",
@@ -35,6 +49,16 @@ export default function KioskPage() {
   const [queuedRatings, setQueuedRatings] = useState<any[]>([]);
   const [clickedRating, setClickedRating] = useState<number | null>(null);
   const [showThankYou, setShowThankYou] = useState(false);
+  const [logoClickTimes, setLogoClickTimes] = useState<number[]>([]);
+  const [showPinDialog, setShowPinDialog] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [verifyingPin, setVerifyingPin] = useState(false);
+  const [vendorId, setVendorId] = useState<number | null>(null);
+  const [showTellUsMoreOption, setShowTellUsMoreOption] = useState(false);
+  const [lastFormInteraction, setLastFormInteraction] = useState<number | null>(
+    null
+  );
 
   useEffect(() => {
     const token = localStorage.getItem(STORAGE_KEY);
@@ -55,6 +79,12 @@ export default function KioskPage() {
       .then((data) => {
         if (data) {
           setDeviceProfile(data);
+          if (data.vendorId) {
+            console.log("[Kiosk] Vendor ID from profile:", data.vendorId);
+            setVendorId(data.vendorId);
+          } else {
+            console.warn("[Kiosk] No vendorId in device profile response");
+          }
         }
       })
       .catch(console.error);
@@ -257,18 +287,7 @@ export default function KioskPage() {
     setClickedRating(selectedScore);
     setShowThankYou(true);
     setScore(selectedScore);
-
-    // After 4 seconds, reset and proceed with normal flow
-    setTimeout(() => {
-      setShowThankYou(false);
-      setClickedRating(null);
-
-      if (selectedScore < 5) {
-        setShowFeedback(true);
-      } else {
-        submitRating(selectedScore);
-      }
-    }, 4000);
+    setShowTellUsMoreOption(true); // Show button immediately
   };
 
   const submitRating = async (ratingScore: number) => {
@@ -291,20 +310,29 @@ export default function KioskPage() {
       });
 
       if (response.ok) {
-        // Success - show post-rating message if available, then reset
+        // Success - show thank you screen with success animation
+        setShowFeedback(false); // Hide form if it was showing
+        setShowThankYou(true); // Show thank you screen
+        setClickedRating(score); // Keep the rating visible
+        setRatingSubmitted(true); // Replace emoji with success animation
+        setShowTellUsMoreOption(false);
+
+        // Show post-rating message if available, otherwise just show success animation
         if (deviceProfile?.postRatingMessage) {
           setShowPostRating(true);
-          setTimeout(() => {
-            setShowPostRating(false);
-            setScore(null);
-            setShowFeedback(false);
-            setFeedback({ customerName: "", contact: "", comment: "" });
-          }, 3000); // Show for 3 seconds
-        } else {
+        }
+
+        setTimeout(() => {
+          setShowPostRating(false);
+          setRatingSubmitted(false);
           setScore(null);
           setShowFeedback(false);
+          setShowTellUsMoreOption(false);
+          setShowThankYou(false);
+          setClickedRating(null);
           setFeedback({ customerName: "", contact: "", comment: "" });
-        }
+          setLastFormInteraction(null);
+        }, 3000); // Show for 3 seconds
       } else if (response.status === 401) {
         // Token is invalid, exit kiosk mode
         localStorage.removeItem(STORAGE_KEY);
@@ -342,15 +370,133 @@ export default function KioskPage() {
     }
   };
 
-  const handleExitKiosk = () => {
-    if (
-      confirm(
-        "Are you sure you want to exit kiosk mode? This will clear the device pairing."
-      )
-    ) {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem("queuedRatings");
-      router.push("/kiosk/setup");
+  const handleTellUsMoreClick = () => {
+    setShowTellUsMoreOption(false);
+    setShowThankYou(false);
+    setClickedRating(null);
+    setShowFeedback(true);
+    setLastFormInteraction(Date.now());
+  };
+
+  // Auto-submit after 5 seconds if user doesn't click "Tell us more"
+  useEffect(() => {
+    if (!showTellUsMoreOption || score === null || showFeedback) return;
+
+    const timer = setTimeout(() => {
+      if (showTellUsMoreOption && !showFeedback) {
+        // User didn't click "Tell us more" within 5 seconds, submit rating
+        submitRating(score);
+        setShowTellUsMoreOption(false);
+        setShowThankYou(false);
+        setClickedRating(null);
+      }
+    }, 5000);
+
+    return () => clearTimeout(timer);
+  }, [showTellUsMoreOption, score, showFeedback]);
+
+  // Auto-submit form after 30 seconds of inactivity
+  useEffect(() => {
+    if (!showFeedback || score === null || submitting) return;
+
+    // Set initial interaction time when form opens
+    if (lastFormInteraction === null) {
+      setLastFormInteraction(Date.now());
+      return;
+    }
+
+    const checkInactivity = () => {
+      if (lastFormInteraction === null) return;
+
+      const timeSinceLastInteraction = Date.now() - lastFormInteraction;
+      if (timeSinceLastInteraction >= 30000) {
+        // 30 seconds of inactivity, submit the form
+        submitRating(score);
+      }
+    };
+
+    const interval = setInterval(checkInactivity, 1000); // Check every second
+
+    return () => clearInterval(interval);
+  }, [showFeedback, score, lastFormInteraction, submitting]);
+
+  // Track form interactions
+  const handleFormInteraction = () => {
+    setLastFormInteraction(Date.now());
+  };
+
+  const handleLogoClick = () => {
+    const now = Date.now();
+    const recentClicks = logoClickTimes.filter((time) => now - time < 2000); // Within last 2 seconds
+    const newClicks = [...recentClicks, now];
+
+    if (newClicks.length >= 10) {
+      setShowPinDialog(true);
+      setLogoClickTimes([]);
+    } else {
+      setLogoClickTimes(newClicks);
+    }
+  };
+
+  const handlePinSubmit = async () => {
+    if (!pinInput.trim()) {
+      setPinError("PIN is required");
+      return;
+    }
+
+    if (!vendorId) {
+      setPinError("Vendor information not available. Please refresh the page.");
+      return;
+    }
+
+    setVerifyingPin(true);
+    setPinError("");
+
+    try {
+      const requestBody = {
+        vendorId: Number(vendorId),
+        pin: pinInput.trim(),
+      };
+
+      console.log("[Kiosk] Verifying PIN:", {
+        vendorId: requestBody.vendorId,
+        pinLength: requestBody.pin.length,
+      });
+
+      const response = await fetch("/api/vendors/verify-pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+      });
+
+      const data = await response.json();
+
+      console.log("[Kiosk] PIN verification response:", {
+        ok: response.ok,
+        status: response.status,
+        data,
+      });
+
+      if (response.ok) {
+        if (data.valid) {
+          // PIN is correct, exit kiosk mode
+          console.log("[Kiosk] PIN verified successfully, exiting kiosk mode");
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem("queuedRatings");
+          router.push("/kiosk/setup");
+        } else {
+          console.log("[Kiosk] PIN verification failed:", data.error);
+          setPinError(data.error || "Invalid PIN");
+        }
+      } else {
+        console.error("[Kiosk] PIN verification error:", data);
+        setPinError(data.error || "Failed to verify PIN");
+      }
+    } catch (error) {
+      console.error("Error verifying PIN:", error);
+      setPinError("Failed to verify PIN. Please try again.");
+    } finally {
+      setVerifyingPin(false);
     }
   };
 
@@ -359,18 +505,65 @@ export default function KioskPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-8 bg-background relative">
-      <Button
-        onClick={handleExitKiosk}
-        variant="outline"
-        size="sm"
-        className="absolute top-4 right-4 z-10"
-        aria-label="Exit kiosk mode"
-      >
-        <LogOut className="h-4 w-4 mr-2" />
-        Exit
-      </Button>
-      <div className="max-w-4xl w-full">
+    <div className="fixed inset-0 overflow-hidden bg-background">
+      <Dialog open={showPinDialog} onOpenChange={setShowPinDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Enter PIN</DialogTitle>
+            <DialogDescription>
+              Please enter the vendor PIN to exit kiosk mode.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="pin">PIN</Label>
+              <Input
+                id="pin"
+                type="password"
+                value={pinInput}
+                onChange={(e) => {
+                  setPinInput(e.target.value);
+                  setPinError("");
+                }}
+                placeholder="Enter PIN"
+                disabled={verifyingPin}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    handlePinSubmit();
+                  }
+                }}
+              />
+              {pinError && (
+                <p className="text-sm text-destructive">{pinError}</p>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowPinDialog(false);
+                setPinInput("");
+                setPinError("");
+              }}
+              disabled={verifyingPin}
+            >
+              Cancel
+            </Button>
+            <Button onClick={handlePinSubmit} disabled={verifyingPin}>
+              {verifyingPin ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Verifying...
+                </>
+              ) : (
+                "Submit"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <div className="w-full h-full flex flex-col items-center justify-center p-4 md:p-6 overflow-hidden box-border relative">
         <AnimatePresence mode="wait">
           {showThankYou && clickedRating !== null ? (
             <motion.div
@@ -379,7 +572,7 @@ export default function KioskPage() {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.8 }}
               transition={{ duration: 0.5, ease: "easeInOut" }}
-              className="text-center space-y-8 flex flex-col items-center justify-center min-h-[60vh]"
+              className="text-center space-y-4 sm:space-y-6 md:space-y-8 flex flex-col items-center justify-center w-full max-w-full h-full max-h-full overflow-y-auto px-2 py-4"
             >
               {/* Vendor Logo */}
               {deviceProfile?.vendorLogoUrl && (
@@ -389,7 +582,10 @@ export default function KioskPage() {
                   transition={{ delay: 0.2, duration: 0.5 }}
                   className="flex justify-center"
                 >
-                  <div className="relative w-20 h-20 md:w-24 md:h-24 rounded-lg overflow-hidden bg-muted border-2 border-border flex items-center justify-center">
+                  <div
+                    onClick={handleLogoClick}
+                    className="relative w-20 h-20 md:w-24 md:h-24 rounded-lg overflow-hidden bg-muted border-2 border-border flex items-center justify-center cursor-pointer"
+                  >
                     <Image
                       src={deviceProfile.vendorLogoUrl}
                       alt="Vendor logo"
@@ -401,19 +597,54 @@ export default function KioskPage() {
                 </motion.div>
               )}
 
-              {/* Selected Lottie Animation */}
+              {/* Selected Emoji Animation or Success Animation */}
               <motion.div
+                key={ratingSubmitted ? "success" : `emoji-${clickedRating}`}
                 initial={{ opacity: 0, scale: 0.5 }}
                 animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.3, duration: 0.6, ease: "easeOut" }}
-                className="w-64 h-64 md:w-80 md:h-80 flex items-center justify-center"
+                transition={{
+                  delay: ratingSubmitted ? 0 : 0.3,
+                  duration: 0.6,
+                  ease: "easeOut",
+                }}
+                className="w-48 h-48 sm:w-64 sm:h-64 md:w-72 md:h-72 flex items-center justify-center relative flex-shrink-0"
               >
-                <LottieAnimation
-                  src="/lottie/love.lottie"
-                  className="w-full h-full"
-                  loop={true}
-                  autoplay={true}
-                />
+                {ratingSubmitted ? (
+                  // Show success animation after submission
+                  <LottieAnimation
+                    src="/lottie/success.lottie"
+                    className="w-full h-full"
+                    loop={false}
+                    autoplay={true}
+                  />
+                ) : clickedRating !== null &&
+                  deviceProfile?.emojiPack?.[clickedRating] ? (
+                  // Show selected emoji before submission
+                  deviceProfile.emojiPack[clickedRating].fileType ===
+                  "lottie" ? (
+                    <LottieAnimation
+                      src={deviceProfile.emojiPack[clickedRating].fileUrl}
+                      className="w-full h-full"
+                      loop={true}
+                      autoplay={true}
+                    />
+                  ) : (
+                    <Image
+                      src={deviceProfile.emojiPack[clickedRating].fileUrl}
+                      alt={`Rating ${clickedRating}`}
+                      fill
+                      className="object-contain"
+                    />
+                  )
+                ) : (
+                  // Default emoji
+                  <LottieAnimation
+                    src="/lottie/love.lottie"
+                    className="w-full h-full"
+                    loop={true}
+                    autoplay={true}
+                  />
+                )}
               </motion.div>
 
               {/* Thank You Message */}
@@ -421,28 +652,47 @@ export default function KioskPage() {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.5, duration: 0.5 }}
-                className="text-4xl md:text-5xl font-bold text-foreground"
+                className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-foreground px-2"
               >
                 Thank you for rating!
               </motion.h2>
-            </motion.div>
-          ) : showPostRating ? (
-            <motion.div
-              key="post-rating"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.3 }}
-              className="text-center space-y-8"
-            >
-              <Card className="max-w-2xl mx-auto shadow-lg">
-                <CardContent className="pt-6">
-                  <p className="text-3xl text-foreground">
-                    {deviceProfile?.postRatingMessage ||
-                      "Thank you for your feedback!"}
-                  </p>
-                </CardContent>
-              </Card>
+
+              {/* Tell us more button - appears immediately, hidden after submission */}
+              {showTellUsMoreOption && !ratingSubmitted && (
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.1, duration: 0.5 }}
+                  className="mt-6 sm:mt-8"
+                >
+                  <Button
+                    onClick={handleTellUsMoreClick}
+                    disabled={submitting}
+                    size="lg"
+                    className="text-lg px-8 py-6"
+                  >
+                    Tell us more
+                  </Button>
+                </motion.div>
+              )}
+
+              {/* Post Rating Message - shown after submission if available */}
+              {ratingSubmitted && deviceProfile?.postRatingMessage && (
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.5, duration: 0.5 }}
+                  className="mt-6 sm:mt-8"
+                >
+                  <Card className="max-w-2xl mx-auto shadow-lg">
+                    <CardContent className="pt-6">
+                      <p className="text-xl sm:text-2xl md:text-3xl text-foreground">
+                        {deviceProfile.postRatingMessage}
+                      </p>
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              )}
             </motion.div>
           ) : !showFeedback ? (
             <motion.div
@@ -451,12 +701,15 @@ export default function KioskPage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.3 }}
-              className="text-center space-y-8"
+              className="text-center space-y-2 sm:space-y-4 md:space-y-6 lg:space-y-8 w-full max-w-full h-full max-h-full overflow-y-auto px-2 py-4 flex flex-col items-center justify-center"
             >
               {/* Vendor Logo */}
               {deviceProfile?.vendorLogoUrl && (
-                <div className="flex justify-center mb-8">
-                  <div className="relative w-20 h-20 md:w-24 md:h-24 rounded-lg overflow-hidden bg-muted border-2 border-border flex items-center justify-center">
+                <div className="flex justify-center mb-4 md:mb-6">
+                  <div
+                    onClick={handleLogoClick}
+                    className="relative w-16 h-16 md:w-20 md:h-20 lg:w-24 lg:h-24 rounded-lg overflow-hidden bg-muted border-2 border-border flex items-center justify-center cursor-pointer"
+                  >
                     <Image
                       src={deviceProfile.vendorLogoUrl}
                       alt="Vendor logo"
@@ -468,160 +721,197 @@ export default function KioskPage() {
                 </div>
               )}
               {deviceProfile?.preRatingMessage && (
-                <Card className="max-w-2xl mx-auto mb-8">
-                  <CardContent className="pt-6">
-                    <p className="text-xl text-foreground">
+                <Card className="max-w-2xl mx-auto mb-4 md:mb-6">
+                  <CardContent className="pt-4 md:pt-6">
+                    <p className="text-base md:text-lg lg:text-xl text-foreground">
                       {deviceProfile.preRatingMessage}
                     </p>
                   </CardContent>
                 </Card>
               )}
-              <div className="space-y-4">
-                <h1 className="text-5xl font-bold text-foreground">
+              <div className="space-y-2 md:space-y-4">
+                <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-foreground">
                   How was your experience?
                 </h1>
-                <p className="text-2xl text-muted-foreground">
+                <p className="text-lg md:text-xl lg:text-2xl text-muted-foreground">
                   Please rate your visit
                 </p>
               </div>
-              <div className="grid grid-cols-5 gap-4 md:gap-6">
-                {[1, 2, 3, 4, 5].map((num) => (
-                  <motion.div
-                    key={num}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: num * 0.1, duration: 0.3 }}
-                    onClick={() => handleScoreClick(num)}
-                    className="aspect-square flex items-center justify-center transition-all transform hover:scale-105 active:scale-95 cursor-pointer min-h-[180px] md:min-h-[200px]"
-                    aria-label={`Rate ${num} out of 5`}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        handleScoreClick(num);
-                      }
-                    }}
-                  >
-                    <div className="w-48 h-48 md:w-56 md:h-56 flex items-center justify-center">
-                      <LottieAnimation
-                        src="/lottie/love.lottie"
-                        className="w-full h-full"
-                        loop={true}
-                        autoplay={true}
-                      />
-                    </div>
-                  </motion.div>
-                ))}
+              <div className="flex justify-center w-full px-2 md:px-4 max-w-full overflow-x-auto">
+                <div className="flex items-center justify-center gap-1 sm:gap-2 md:gap-4 lg:gap-6 flex-nowrap">
+                  {[1, 2, 3, 4, 5].map((num) => {
+                    // Get emoji for this rating number from emoji pack, or use default
+                    const emoji = deviceProfile?.emojiPack?.[num];
+                    const hasEmojiPack = deviceProfile?.emojiPack && emoji;
+
+                    return (
+                      <motion.div
+                        key={num}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: num * 0.1, duration: 0.3 }}
+                        onClick={() => handleScoreClick(num)}
+                        className="aspect-square flex items-center justify-center transition-all transform hover:scale-105 active:scale-95 cursor-pointer flex-shrink-0"
+                        aria-label={`Rate ${num} out of 5`}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            handleScoreClick(num);
+                          }
+                        }}
+                      >
+                        <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 lg:w-28 lg:h-28 flex items-center justify-center relative flex-shrink-0">
+                          {hasEmojiPack && emoji.fileType === "lottie" ? (
+                            <LottieAnimation
+                              src={emoji.fileUrl}
+                              className="w-full h-full"
+                              loop={false}
+                              autoplay={true}
+                            />
+                          ) : hasEmojiPack && emoji.fileType === "png" ? (
+                            <Image
+                              src={emoji.fileUrl}
+                              alt={`Rating ${num}`}
+                              fill
+                              className="object-contain"
+                            />
+                          ) : (
+                            <LottieAnimation
+                              src="/lottie/love.lottie"
+                              className="w-full h-full"
+                              loop={false}
+                              autoplay={true}
+                            />
+                          )}
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </div>
               </div>
             </motion.div>
           ) : (
-            <Card className="max-w-2xl mx-auto shadow-lg">
-              <CardHeader>
-                <CardTitle className="text-3xl text-center">
-                  Tell us more
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-6">
-                  <div className="space-y-2">
-                    <Label htmlFor="customerName" className="text-base">
-                      Name (optional)
-                    </Label>
-                    <Input
-                      id="customerName"
-                      type="text"
-                      value={feedback.customerName}
-                      onChange={(e) =>
-                        setFeedback({
-                          ...feedback,
-                          customerName: e.target.value,
-                        })
-                      }
-                      placeholder="Your name"
-                      className="text-lg"
-                      maxLength={120}
-                      disabled={submitting}
-                    />
+            <div className="w-full max-w-full h-full max-h-full overflow-y-auto px-2 py-4 flex flex-col items-center justify-center">
+              <Card className="max-w-2xl w-full mx-auto shadow-lg">
+                <CardHeader>
+                  <CardTitle className="text-3xl text-center">
+                    Tell us more
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-6">
+                    <div className="space-y-2">
+                      <Label htmlFor="customerName" className="text-base">
+                        Name (optional)
+                      </Label>
+                      <Input
+                        id="customerName"
+                        type="text"
+                        value={feedback.customerName}
+                        onChange={(e) => {
+                          handleFormInteraction();
+                          setFeedback({
+                            ...feedback,
+                            customerName: e.target.value,
+                          });
+                        }}
+                        onFocus={handleFormInteraction}
+                        placeholder="Your name"
+                        className="text-lg"
+                        maxLength={120}
+                        disabled={submitting}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="contact" className="text-base">
+                        Contact (optional)
+                      </Label>
+                      <Input
+                        id="contact"
+                        type="text"
+                        value={feedback.contact}
+                        onChange={(e) => {
+                          handleFormInteraction();
+                          setFeedback({ ...feedback, contact: e.target.value });
+                        }}
+                        onFocus={handleFormInteraction}
+                        placeholder="Email or phone number"
+                        className="text-lg"
+                        maxLength={160}
+                        disabled={submitting}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="comment" className="text-base">
+                        Comments (optional)
+                      </Label>
+                      <Textarea
+                        id="comment"
+                        value={feedback.comment}
+                        onChange={(e) => {
+                          handleFormInteraction();
+                          setFeedback({ ...feedback, comment: e.target.value });
+                        }}
+                        onFocus={handleFormInteraction}
+                        placeholder="Share your feedback..."
+                        rows={4}
+                        className="text-base resize-none"
+                        maxLength={1000}
+                        disabled={submitting}
+                      />
+                      <p className="text-xs text-muted-foreground text-right">
+                        {feedback.comment.length}/1000
+                      </p>
+                    </div>
+                    <div className="flex gap-4 pt-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          handleFormInteraction();
+                          setShowFeedback(false);
+                          setFeedback({
+                            customerName: "",
+                            contact: "",
+                            comment: "",
+                          });
+                          setLastFormInteraction(null);
+                        }}
+                        disabled={submitting}
+                        className="flex-1"
+                        size="lg"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        onClick={() => {
+                          handleFormInteraction();
+                          handleSubmitFeedback();
+                        }}
+                        disabled={submitting}
+                        className="flex-1"
+                        size="lg"
+                      >
+                        {submitting ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Submitting...
+                          </>
+                        ) : (
+                          "Submit"
+                        )}
+                      </Button>
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="contact" className="text-base">
-                      Contact (optional)
-                    </Label>
-                    <Input
-                      id="contact"
-                      type="text"
-                      value={feedback.contact}
-                      onChange={(e) =>
-                        setFeedback({ ...feedback, contact: e.target.value })
-                      }
-                      placeholder="Email or phone number"
-                      className="text-lg"
-                      maxLength={160}
-                      disabled={submitting}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="comment" className="text-base">
-                      Comments (optional)
-                    </Label>
-                    <Textarea
-                      id="comment"
-                      value={feedback.comment}
-                      onChange={(e) =>
-                        setFeedback({ ...feedback, comment: e.target.value })
-                      }
-                      placeholder="Share your feedback..."
-                      rows={4}
-                      className="text-base resize-none"
-                      maxLength={1000}
-                      disabled={submitting}
-                    />
-                    <p className="text-xs text-muted-foreground text-right">
-                      {feedback.comment.length}/1000
-                    </p>
-                  </div>
-                  <div className="flex gap-4 pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => {
-                        setShowFeedback(false);
-                        setFeedback({
-                          customerName: "",
-                          contact: "",
-                          comment: "",
-                        });
-                      }}
-                      disabled={submitting}
-                      className="flex-1"
-                      size="lg"
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      onClick={handleSubmitFeedback}
-                      disabled={submitting}
-                      className="flex-1"
-                      size="lg"
-                    >
-                      {submitting ? (
-                        <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          Submitting...
-                        </>
-                      ) : (
-                        "Submit"
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            </div>
           )}
         </AnimatePresence>
         {queuedRatings.length > 0 && (
-          <div className="mt-8 text-center">
+          <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 text-center">
             <Badge variant="secondary" className="text-sm">
               {queuedRatings.length} rating
               {queuedRatings.length !== 1 ? "s" : ""} queued for submission

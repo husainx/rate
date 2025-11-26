@@ -92,3 +92,4 @@ main().catch((error) => {
   console.error("Fatal error during migration:", error);
   process.exit(1);
 });
+

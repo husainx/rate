@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { vendors, users, userVendors } from "@/lib/db/schema";
+import { vendors, users, userVendors, emojiCollections } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { eq, and } from "drizzle-orm";
@@ -25,6 +25,8 @@ const updateVendorSchema = z.object({
   maxLocations: z.number().int().positive().nullable().optional(),
   maxDevices: z.number().int().positive().nullable().optional(),
   vendorAdminUserId: z.number().int().positive().optional(),
+  emojiPackId: z.number().int().positive().nullable().optional(),
+  pin: z.string().max(20).nullable().optional(),
 });
 
 // GET - List all vendors (super admin only, or own vendor for regular admins)
@@ -44,6 +46,7 @@ export async function GET() {
             user: true,
           },
         },
+        emojiPack: true,
       },
     });
 
@@ -104,6 +107,9 @@ export async function GET() {
       try {
         const vendorFromId = await db.query.vendors.findFirst({
           where: eq(vendors.id, vendorId),
+          with: {
+            emojiPack: true,
+          },
         });
 
         console.log("[Vendors API] Vendor from ID:", {
@@ -130,6 +136,9 @@ export async function GET() {
   if (session.user.vendorId) {
     const vendor = await db.query.vendors.findFirst({
       where: eq(vendors.id, parseInt(session.user.vendorId)),
+      with: {
+        emojiPack: true,
+      },
     });
     return NextResponse.json(vendor ? [vendor] : []);
   }
@@ -381,15 +390,11 @@ export async function POST(req: Request) {
   }
 }
 
-// PUT - Update vendor (super admin only)
+// PUT - Update vendor
 export async function PUT(req: Request) {
   const session = await auth();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (session.user.role !== "super_admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const parsed = updateVendorSchema.safeParse(await req.json());
@@ -397,18 +402,115 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: "Invalid payload", details: parsed.error.errors }, { status: 422 });
   }
 
-  const { id, vendorAdminUserId, ...updates } = parsed.data;
+  const { id, vendorAdminUserId, emojiPackId, pin, ...updates } = parsed.data;
 
   try {
+    // Check if vendor exists
+    const existingVendor = await db.query.vendors.findFirst({
+      where: eq(vendors.id, id),
+    });
+
+    if (!existingVendor) {
+      return NextResponse.json({ error: "Vendor not found" }, { status: 404 });
+    }
+
+    // Check authorization
+    const isSuperAdmin = session.user.role === "super_admin";
+    const isVendorAdmin = session.user.role === "vendor_admin";
+    const userVendorId = session.user.vendorId
+      ? parseInt(session.user.vendorId)
+      : null;
+    const userId = session.user.id ? parseInt(session.user.id) : null;
+
+    // Super admin can update everything
+    // Vendor admin can only update PIN for their own vendor
+    if (!isSuperAdmin) {
+      let hasAccess = false;
+
+      // Check if vendor admin has access via direct vendorId
+      if (isVendorAdmin && userVendorId === id) {
+        hasAccess = true;
+      }
+
+      // Also check userVendors junction table
+      if (!hasAccess && isVendorAdmin && userId) {
+        const userVendorAssociation = await db.query.userVendors.findFirst({
+          where: and(
+            eq(userVendors.userId, userId),
+            eq(userVendors.vendorId, id)
+          ),
+        });
+        if (userVendorAssociation) {
+          hasAccess = true;
+        }
+      }
+
+      if (hasAccess) {
+        // Vendor admin can only update PIN
+        if (Object.keys(updates).length > 0 || vendorAdminUserId !== undefined || emojiPackId !== undefined) {
+          return NextResponse.json(
+            { error: "Vendor admins can only update the PIN" },
+            { status: 403 }
+          );
+        }
+        // PIN update is optional - if not provided, no update will happen
+      } else {
+        return NextResponse.json(
+          { error: "You don't have permission to update this vendor" },
+          { status: 403 }
+        );
+      }
+    }
+
+    // Validate emojiPackId if provided
+    if (emojiPackId !== undefined && emojiPackId !== null) {
+      const emojiPack = await db.query.emojiCollections.findFirst({
+        where: eq(emojiCollections.id, emojiPackId),
+      });
+
+      if (!emojiPack) {
+        return NextResponse.json(
+          { error: "Emoji collection not found" },
+          { status: 404 }
+        );
+      }
+    }
+
+    // Build update object based on permissions
+    const updateData: any = { updatedAt: new Date() };
+
+    if (isSuperAdmin) {
+      // Super admin can update everything
+      Object.assign(updateData, updates);
+      if (emojiPackId !== undefined) {
+        updateData.emojiPackId = emojiPackId;
+      }
+      if (pin !== undefined) {
+        updateData.pin = pin;
+      }
+    } else if (isVendorAdmin && pin !== undefined) {
+      // Vendor admin can only update PIN (if provided)
+      // Authorization was already checked above
+      updateData.pin = pin;
+    }
+
     const [updated] = await db
       .update(vendors)
-      .set(updates)
+      .set(updateData)
       .where(eq(vendors.id, id))
       .returning();
 
     if (!updated) {
       return NextResponse.json({ error: "Vendor not found" }, { status: 404 });
     }
+
+    // Fetch updated vendor with relations
+    const updatedWithRelations = await db.query.vendors.findFirst({
+      where: eq(vendors.id, id),
+      with: {
+        emojiPack: true,
+      },
+    });
 
     // Handle vendor admin change if provided
     if (vendorAdminUserId !== undefined) {
@@ -469,7 +571,7 @@ export async function PUT(req: Request) {
       }
     }
 
-    return NextResponse.json(updated);
+    return NextResponse.json(updatedWithRelations || updated);
   } catch (error: any) {
     if (error.code === "23505") { // Unique constraint violation
       return NextResponse.json({ error: "Vendor with this slug already exists" }, { status: 409 });

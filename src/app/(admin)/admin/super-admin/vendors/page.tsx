@@ -25,10 +25,26 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Plus, Building2, Edit, Copy, Check, Eye, EyeOff, Upload, Loader2 } from "lucide-react";
+import {
+  Plus,
+  Building2,
+  Edit,
+  Copy,
+  Check,
+  Eye,
+  EyeOff,
+  Upload,
+  Loader2,
+} from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import Image from "next/image";
 import { useRef } from "react";
+
+interface EmojiCollection {
+  id: number;
+  name: string;
+  description: string | null;
+}
 
 interface Vendor {
   id: number;
@@ -37,6 +53,9 @@ interface Vendor {
   maxLocations: number | null;
   maxDevices: number | null;
   logoUrl: string | null;
+  emojiPackId: number | null;
+  emojiPack: EmojiCollection | null;
+  pin: string | null;
   createdAt: string;
   updatedAt: string;
   vendorAdmin?: {
@@ -58,6 +77,8 @@ export default function SuperAdminVendorsPage() {
     slug: "",
     maxLocations: "" as string | number,
     maxDevices: "" as string | number,
+    emojiPackId: "" as string | number,
+    pin: "",
     userOption: "new" as "new" | "existing",
     existingUserId: "" as string | number,
     vendorAdminUserId: "" as string | number,
@@ -65,6 +86,7 @@ export default function SuperAdminVendorsPage() {
   const [users, setUsers] = useState<
     Array<{ id: number; name: string | null; email: string; role?: string }>
   >([]);
+  const [collections, setCollections] = useState<EmojiCollection[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [createdAdminUser, setCreatedAdminUser] = useState<{
     name: string;
@@ -76,6 +98,7 @@ export default function SuperAdminVendorsPage() {
   const [isCredentialsDialogOpen, setIsCredentialsDialogOpen] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState<number | null>(null);
+  const [showPin, setShowPin] = useState(false);
   const fileInputRefs = useRef<{ [key: number]: HTMLInputElement | null }>({});
 
   useEffect(() => {
@@ -91,8 +114,21 @@ export default function SuperAdminVendorsPage() {
     if (session?.user?.role === "super_admin") {
       fetchVendors();
       fetchUsers();
+      fetchCollections();
     }
   }, [session]);
+
+  const fetchCollections = async () => {
+    try {
+      const res = await fetch("/api/emoji-collections");
+      if (res.ok) {
+        const data = await res.json();
+        setCollections(data);
+      }
+    } catch (error) {
+      console.error("Failed to fetch emoji collections:", error);
+    }
+  };
 
   const fetchUsers = async () => {
     setLoadingUsers(true);
@@ -131,6 +167,8 @@ export default function SuperAdminVendorsPage() {
         slug: vendor.slug,
         maxLocations: vendor.maxLocations ?? "",
         maxDevices: vendor.maxDevices ?? "",
+        emojiPackId: vendor.emojiPackId ?? "",
+        pin: vendor.pin ?? "",
         userOption: "new",
         existingUserId: "",
         vendorAdminUserId: vendor.vendorAdmin?.id ?? "",
@@ -142,6 +180,8 @@ export default function SuperAdminVendorsPage() {
         slug: "",
         maxLocations: "",
         maxDevices: "",
+        emojiPackId: "",
+        pin: "",
         userOption: "new",
         existingUserId: "",
         vendorAdminUserId: "",
@@ -158,6 +198,8 @@ export default function SuperAdminVendorsPage() {
       slug: "",
       maxLocations: "",
       maxDevices: "",
+      emojiPackId: "",
+      pin: "",
       userOption: "new",
       existingUserId: "",
       vendorAdminUserId: "",
@@ -188,6 +230,9 @@ export default function SuperAdminVendorsPage() {
           formData.maxLocations === "" ? null : Number(formData.maxLocations),
         maxDevices:
           formData.maxDevices === "" ? null : Number(formData.maxDevices),
+        emojiPackId:
+          formData.emojiPackId === "" ? null : Number(formData.emojiPackId),
+        pin: formData.pin === "" ? null : formData.pin,
         ...(!editingVendor
           ? {
               userOption: formData.userOption,
@@ -247,7 +292,10 @@ export default function SuperAdminVendorsPage() {
     });
   };
 
-  const handleLogoUpload = async (vendorId: number, e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = async (
+    vendorId: number,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -419,6 +467,91 @@ export default function SuperAdminVendorsPage() {
                     <p className="text-xs text-muted-foreground">
                       Maximum number of devices this vendor can manage. Leave
                       empty for unlimited.
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="emojiPackId">Emoji Pack</Label>
+                    <Select
+                      value={
+                        formData.emojiPackId
+                          ? formData.emojiPackId.toString()
+                          : "none"
+                      }
+                      onValueChange={(value) =>
+                        setFormData({
+                          ...formData,
+                          emojiPackId: value === "none" ? "" : Number(value),
+                        })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select an emoji pack" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">None</SelectItem>
+                        {collections.map((collection) => (
+                          <SelectItem
+                            key={collection.id}
+                            value={collection.id.toString()}
+                          >
+                            {collection.name}
+                            {collection.description &&
+                              ` - ${collection.description}`}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Select an emoji pack to display on this vendor's kiosk
+                      ratings. Manage collections in{" "}
+                      <a
+                        href="/admin/emoji-collections"
+                        className="text-primary hover:underline"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Emoji Collections
+                      </a>
+                      .
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="pin">Kiosk Exit PIN</Label>
+                    <div className="relative">
+                      <Input
+                        id="pin"
+                        type={showPin ? "text" : "password"}
+                        value={formData.pin}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            pin: e.target.value,
+                          })
+                        }
+                        placeholder="Leave empty to disable PIN"
+                        maxLength={20}
+                        className="pr-10"
+                      />
+                      {formData.pin && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+                          onClick={() => setShowPin(!showPin)}
+                        >
+                          {showPin ? (
+                            <EyeOff className="h-4 w-4 text-muted-foreground" />
+                          ) : (
+                            <Eye className="h-4 w-4 text-muted-foreground" />
+                          )}
+                        </Button>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      PIN required to exit kiosk mode. Users can click the
+                      vendor logo 10 times rapidly to prompt for this PIN. Leave
+                      empty to disable PIN requirement.
                     </p>
                   </div>
                   {editingVendor && (
@@ -708,7 +841,9 @@ export default function SuperAdminVendorsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => fileInputRefs.current[vendor.id]?.click()}
+                            onClick={() =>
+                              fileInputRefs.current[vendor.id]?.click()
+                            }
                             disabled={uploadingLogo === vendor.id}
                             className="w-full"
                           >
@@ -753,6 +888,21 @@ export default function SuperAdminVendorsPage() {
                           ? "Unlimited"
                           : vendor.maxDevices}
                       </p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted-foreground">
+                        Emoji Pack
+                      </p>
+                      <p className="text-sm font-medium">
+                        {vendor.emojiPack
+                          ? vendor.emojiPack.name
+                          : "Not assigned"}
+                      </p>
+                      {vendor.emojiPack?.description && (
+                        <p className="text-xs text-muted-foreground">
+                          {vendor.emojiPack.description}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <p className="text-sm text-muted-foreground">Created</p>

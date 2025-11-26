@@ -4,6 +4,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
+// @ts-ignore - Forward reference to emojiCollections is handled by Drizzle at runtime
 export const vendors = pgTable("vendors", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 120 }).notNull(),
@@ -11,6 +12,9 @@ export const vendors = pgTable("vendors", {
   maxLocations: integer("max_locations"), // null means unlimited
   maxDevices: integer("max_devices"), // null means unlimited
   logoUrl: varchar("logo_url", { length: 500 }), // Vendor logo URL
+  // @ts-ignore - Forward reference is handled by Drizzle at runtime
+  emojiPackId: integer("emoji_pack_id").references(() => emojiCollections.id), // Assigned emoji pack
+  pin: varchar("pin", { length: 20 }), // Global PIN for vendor (nullable)
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -98,8 +102,31 @@ export const userVendors = pgTable("user_vendors", {
   uniqueUserVendor: unique().on(table.userId, table.vendorId),
 }));
 
+// Emoji collections table
+// @ts-ignore - Circular reference with vendors is handled by Drizzle at runtime
+export const emojiCollections = pgTable("emoji_collections", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  description: text("description"),
+  // @ts-ignore - Forward reference to vendors is handled by Drizzle at runtime
+  vendorId: integer("vendor_id").references(() => vendors.id), // null means global/shared collection
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Emoji items table - stores individual emoji files in a collection
+export const emojiItems = pgTable("emoji_items", {
+  id: serial("id").primaryKey(),
+  collectionId: integer("collection_id").references(() => emojiCollections.id).notNull(),
+  name: varchar("name", { length: 120 }).notNull(), // Display name for the emoji
+  fileUrl: varchar("file_url", { length: 500 }).notNull(), // URL to the emoji file
+  fileType: varchar("file_type", { length: 20 }).notNull(), // "lottie" or "png"
+  order: integer("order").default(0), // Display order within collection
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Relations
-export const vendorsRelations = relations(vendors, ({ many }) => ({
+export const vendorsRelations = relations(vendors, ({ many, one }) => ({
   users: many(users),
   locations: many(locations),
   userVendors: many(userVendors),
@@ -107,6 +134,11 @@ export const vendorsRelations = relations(vendors, ({ many }) => ({
   devices: many(devices),
   ratings: many(ratings),
   deviceProfiles: many(deviceProfiles),
+  emojiPack: one(emojiCollections, {
+    fields: [vendors.emojiPackId],
+    references: [emojiCollections.id],
+  }),
+  emojiCollections: many(emojiCollections),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -189,5 +221,20 @@ export const userVendorsRelations = relations(userVendors, ({ one }) => ({
   vendor: one(vendors, {
     fields: [userVendors.vendorId],
     references: [vendors.id],
+  }),
+}));
+
+export const emojiCollectionsRelations = relations(emojiCollections, ({ one, many }) => ({
+  vendor: one(vendors, {
+    fields: [emojiCollections.vendorId],
+    references: [vendors.id],
+  }),
+  items: many(emojiItems),
+}));
+
+export const emojiItemsRelations = relations(emojiItems, ({ one }) => ({
+  collection: one(emojiCollections, {
+    fields: [emojiItems.collectionId],
+    references: [emojiCollections.id],
   }),
 }));

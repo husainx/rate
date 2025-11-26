@@ -22,6 +22,7 @@ export default auth((req) => {
     "/api/devices/profile", // Device token validation (infinite lifetime)
     "/api/devices/exit-check", // Device token validation (infinite lifetime)
     "/api/devices/ping", // Device token validation (infinite lifetime) - GET endpoint
+    "/api/vendors/verify-pin", // PIN verification from kiosk (uses vendorId + PIN)
   ];
 
   const isPublicApiRoute = publicApiRoutes.some(route =>

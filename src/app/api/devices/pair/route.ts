@@ -49,5 +49,6 @@ export async function POST(req: Request) {
     deviceToken: device.token,
     deviceId: device.id,
     locationId: device.locationId,
+    vendorId: device.vendorId,
   });
 }
