@@ -1,6 +1,6 @@
 import {
   pgTable, serial, integer, varchar, boolean,
-  timestamp, uuid, text, unique, index,
+  timestamp, uuid, text, unique, index, date, real,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
@@ -147,6 +147,31 @@ export const emojiItems = pgTable("emoji_items", {
   collectionIdIdx: index("emoji_items_collection_id_idx").on(table.collectionId),
 }));
 
+// Daily aggregated stats table for fast report generation
+export const feedbackDailyDeviceStats = pgTable("feedback_daily_device_stats", {
+  id: serial("id").primaryKey(),
+  day: date("day").notNull(), // Date for the aggregation (YYYY-MM-DD)
+  deviceId: integer("device_id").references(() => devices.id).notNull(),
+  primaryLocationId: integer("primary_location_id").references(() => locations.id), // Parent/top-level location
+  secondaryLocationId: integer("secondary_location_id").references(() => locations.id), // Device's direct location
+  vendorId: integer("vendor_id").references(() => vendors.id).notNull(),
+  count1: integer("count_1").default(0).notNull(), // Count of rating 1
+  count2: integer("count_2").default(0).notNull(), // Count of rating 2
+  count3: integer("count_3").default(0).notNull(), // Count of rating 3
+  count4: integer("count_4").default(0).notNull(), // Count of rating 4
+  count5: integer("count_5").default(0).notNull(), // Count of rating 5
+  totalCount: integer("total_count").default(0).notNull(), // Total ratings for the day
+  avgRating: real("avg_rating"), // Average rating for the day
+  lowCount: integer("low_count").default(0).notNull(), // Count of ratings <= 2
+  contactLowCount: integer("contact_low_count").default(0).notNull(), // Count of low ratings (<=2) with contact info
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => ({
+  uniqueDayDevice: unique().on(table.day, table.deviceId), // UNIQUE (day, device_id)
+  primaryLocationDayIdx: index("feedback_daily_device_stats_primary_location_day_idx").on(table.primaryLocationId, table.day), // INDEX (primary_location_id, day)
+  secondaryLocationDayIdx: index("feedback_daily_device_stats_secondary_location_day_idx").on(table.secondaryLocationId, table.day), // INDEX (secondary_location_id, day)
+}));
+
 // Relations
 export const vendorsRelations = relations(vendors, ({ many, one }) => ({
   users: many(users),
@@ -161,6 +186,7 @@ export const vendorsRelations = relations(vendors, ({ many, one }) => ({
     references: [emojiCollections.id],
   }),
   emojiCollections: many(emojiCollections),
+  dailyDeviceStats: many(feedbackDailyDeviceStats),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -194,6 +220,12 @@ export const locationsRelations = relations(locations, ({ many, one }) => ({
     fields: [locations.vendorId],
     references: [vendors.id],
   }),
+  dailyStatsAsPrimary: many(feedbackDailyDeviceStats, {
+    relationName: "primaryLocation",
+  }),
+  dailyStatsAsSecondary: many(feedbackDailyDeviceStats, {
+    relationName: "secondaryLocation",
+  }),
 }));
 
 export const deviceProfilesRelations = relations(deviceProfiles, ({ one, many }) => ({
@@ -218,6 +250,7 @@ export const devicesRelations = relations(devices, ({ one, many }) => ({
     references: [deviceProfiles.id],
   }),
   ratings: many(ratings),
+  dailyStats: many(feedbackDailyDeviceStats),
 }));
 
 export const ratingsRelations = relations(ratings, ({ one }) => ({
@@ -258,5 +291,26 @@ export const emojiItemsRelations = relations(emojiItems, ({ one }) => ({
   collection: one(emojiCollections, {
     fields: [emojiItems.collectionId],
     references: [emojiCollections.id],
+  }),
+}));
+
+export const feedbackDailyDeviceStatsRelations = relations(feedbackDailyDeviceStats, ({ one }) => ({
+  device: one(devices, {
+    fields: [feedbackDailyDeviceStats.deviceId],
+    references: [devices.id],
+  }),
+  primaryLocation: one(locations, {
+    fields: [feedbackDailyDeviceStats.primaryLocationId],
+    references: [locations.id],
+    relationName: "primaryLocation",
+  }),
+  secondaryLocation: one(locations, {
+    fields: [feedbackDailyDeviceStats.secondaryLocationId],
+    references: [locations.id],
+    relationName: "secondaryLocation",
+  }),
+  vendor: one(vendors, {
+    fields: [feedbackDailyDeviceStats.vendorId],
+    references: [vendors.id],
   }),
 }));
