@@ -344,17 +344,15 @@ export async function GET(req: Request) {
             sql`EXTRACT(HOUR FROM ${feedbackHourlyDeviceStats.hour})`
           );
 
-        heatmapData = heatmapStats
-          .filter((stat) => stat.secondaryLocationId !== null)
-          .map((stat) => ({
-            locationId: stat.secondaryLocationId,
-            locationName: locationMap.get(stat.secondaryLocationId!) || `Location ${stat.secondaryLocationId}`,
-            hour: Number(stat.hour),
-            totalCount: Number(stat.totalCount) || 0,
-            avgRating: Number(stat.avgRating) || 0,
-            lowCount: Number(stat.lowCount) || 0,
-            negativePercent: stat.totalCount > 0 ? ((Number(stat.lowCount) / Number(stat.totalCount)) * 100) : 0,
-          }));
+        heatmapData = heatmapStats.map((stat) => ({
+          locationId: stat.secondaryLocationId,
+          locationName: locationMap.get(stat.secondaryLocationId) || `Location ${stat.secondaryLocationId}`,
+          hour: Number(stat.hour),
+          totalCount: Number(stat.totalCount) || 0,
+          avgRating: Number(stat.avgRating) || 0,
+          lowCount: Number(stat.lowCount) || 0,
+          negativePercent: stat.totalCount > 0 ? ((Number(stat.lowCount) / Number(stat.totalCount)) * 100) : 0,
+        }));
       }
     }
 
