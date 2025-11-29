@@ -82,10 +82,10 @@ export function AdminLayout({ children }: AdminLayoutProps) {
 
   return (
     <div className="min-h-screen bg-background flex">
-      {/* Sidebar */}
-      <aside className="w-64 bg-sidebar border-r border-sidebar-border flex flex-col">
+      {/* Sidebar - Fixed to viewport */}
+      <aside className="fixed left-0 top-0 h-screen w-64 bg-sidebar border-r border-sidebar-border flex flex-col z-40">
         {/* User Info Section */}
-        <div className="p-4 border-b border-sidebar-border">
+        <div className="p-4 border-b border-sidebar-border flex-shrink-0">
           <div className="flex items-center gap-3 mb-2">
             <div className="w-8 h-8 rounded-full bg-sidebar-accent flex items-center justify-center">
               <User className="h-4 w-4 text-sidebar-foreground" />
@@ -127,8 +127,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           )}
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
+        {/* Navigation - Scrollable */}
+        <nav className="flex-1 p-2 space-y-1 overflow-y-auto min-h-0">
           {navigation.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.href;
@@ -153,7 +153,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         </nav>
 
         {/* Bottom Actions */}
-        <div className="p-2 border-t border-sidebar-border space-y-1">
+        <div className="p-2 border-t border-sidebar-border space-y-1 flex-shrink-0">
           <Button
             variant="ghost"
             onClick={() => setProfileModalOpen(true)}
@@ -173,9 +173,9 @@ export function AdminLayout({ children }: AdminLayoutProps) {
         </div>
       </aside>
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <main className="flex-1 overflow-auto">{children}</main>
+      {/* Main Content - Offset for fixed sidebar */}
+      <div className="flex-1 flex flex-col min-w-0 ml-64 h-screen overflow-hidden">
+        <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
 
       <ProfileModal
