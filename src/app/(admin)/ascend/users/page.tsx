@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { AdminLayout } from "@/components/layout/admin-layout";
+import { adminPath } from "@/lib/config/admin-path";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -121,10 +122,10 @@ export default function VendorAdminUsersPage() {
 
   useEffect(() => {
     if (status === "unauthenticated") {
-      router.push("/admin/login");
+      router.push(adminPath("/login"));
     }
     if (status === "authenticated" && session?.user?.role !== "vendor_admin") {
-      router.push("/admin/analytics");
+      router.push(adminPath("/analytics"));
     }
   }, [session, status, router]);
 

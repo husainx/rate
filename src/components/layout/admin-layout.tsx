@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/select";
 import { useVendor } from "@/components/providers/vendor-context";
 import { ProfileModal } from "@/components/layout/profile-modal";
+import { adminPath } from "@/lib/config/admin-path";
+import Image from "next/image";
 import {
   LayoutDashboard,
   MapPin,
@@ -37,25 +39,41 @@ interface AdminLayoutProps {
 const superAdminNavigation = [
   {
     name: "Super Admin",
-    href: "/admin/super-admin/dashboard",
+    href: adminPath("/super-admin/dashboard"),
     icon: LayoutDashboard,
   },
-  { name: "Vendors", href: "/admin/super-admin/vendors", icon: Building2 },
-  { name: "Users", href: "/admin/super-admin/users", icon: Users },
-  { name: "Locations", href: "/admin/super-admin/locations", icon: MapPin },
-  { name: "Devices", href: "/admin/super-admin/devices", icon: Smartphone },
-  { name: "Emoji Collections", href: "/admin/emoji-collections", icon: Smile },
+  { name: "Vendors", href: adminPath("/super-admin/vendors"), icon: Building2 },
+  { name: "Users", href: adminPath("/super-admin/users"), icon: Users },
+  {
+    name: "Locations",
+    href: adminPath("/super-admin/locations"),
+    icon: MapPin,
+  },
+  {
+    name: "Devices",
+    href: adminPath("/super-admin/devices"),
+    icon: Smartphone,
+  },
+  {
+    name: "Emoji Collections",
+    href: adminPath("/emoji-collections"),
+    icon: Smile,
+  },
 ];
 
 const vendorAdminNavigation = [
-  { name: "Dashboard", href: "/admin/analytics", icon: LayoutDashboard },
-  { name: "Users", href: "/admin/users", icon: Users },
-  { name: "Devices", href: "/admin/devices", icon: Smartphone },
-  { name: "Locations", href: "/admin/locations", icon: MapPin },
-  { name: "Location Types", href: "/admin/location-types", icon: Tag },
-  { name: "Device Profiles", href: "/admin/device-profiles", icon: Palette },
-  { name: "Ratings", href: "/admin/ratings", icon: Star },
-  { name: "Settings", href: "/admin/settings", icon: Settings },
+  { name: "Dashboard", href: adminPath("/analytics"), icon: LayoutDashboard },
+  { name: "Users", href: adminPath("/users"), icon: Users },
+  { name: "Devices", href: adminPath("/devices"), icon: Smartphone },
+  { name: "Locations", href: adminPath("/locations"), icon: MapPin },
+  { name: "Location Types", href: adminPath("/location-types"), icon: Tag },
+  {
+    name: "Device Profiles",
+    href: adminPath("/device-profiles"),
+    icon: Palette,
+  },
+  { name: "Ratings", href: adminPath("/ratings"), icon: Star },
+  { name: "Settings", href: adminPath("/settings"), icon: Settings },
 ];
 
 export function AdminLayout({ children }: AdminLayoutProps) {
@@ -73,8 +91,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     ? superAdminNavigation
     : vendorAdminNavigation;
   const dashboardHref = isSuperAdmin
-    ? "/admin/super-admin/dashboard"
-    : "/admin/analytics";
+    ? adminPath("/super-admin/dashboard")
+    : adminPath("/analytics");
 
   // Show vendor selector if user has multiple vendors (and not super admin)
   const showVendorSelector =
@@ -84,6 +102,24 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     <div className="min-h-screen bg-background flex">
       {/* Sidebar - Fixed to viewport */}
       <aside className="fixed left-0 top-0 h-screen w-64 bg-sidebar border-r border-sidebar-border flex flex-col z-40">
+        {/* Vendor Logo Section - Top */}
+        <div className="p-4 border-b border-sidebar-border flex-shrink-0 flex flex-col items-center justify-center">
+          {selectedVendor?.logoUrl ? (
+            <div className="relative w-32 h-32 rounded-lg overflow-hidden bg-sidebar-accent border-2 border-sidebar-border flex items-center justify-center mb-2">
+              <Image
+                src={selectedVendor.logoUrl}
+                alt={selectedVendor.name || "Vendor logo"}
+                fill
+                className="object-contain p-2"
+              />
+            </div>
+          ) : (
+            <div className="w-32 h-32 rounded-lg bg-sidebar-accent border-2 border-sidebar-border flex items-center justify-center mb-2">
+              <Building2 className="h-16 w-16 text-sidebar-foreground/50" />
+            </div>
+          )}
+        </div>
+
         {/* User Info Section */}
         <div className="p-4 border-b border-sidebar-border flex-shrink-0">
           <div className="flex items-center gap-3 mb-2">
@@ -170,6 +206,11 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             <LogOut className="h-4 w-4 mr-2" />
             Sign Out
           </Button>
+        </div>
+
+        {/* CFBS Text - Bottom */}
+        <div className="p-4 border-t border-sidebar-border flex-shrink-0 text-center">
+          <p className="text-sm font-medium text-sidebar-foreground/70">CFBS</p>
         </div>
       </aside>
 

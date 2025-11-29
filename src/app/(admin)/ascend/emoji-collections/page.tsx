@@ -31,6 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LottieAnimation } from "@/components/ui/lottie-animation";
 import { Upload, Plus, Trash2, Edit, Image as ImageIcon, Loader2, RefreshCw, Folder } from "lucide-react";
 import Image from "next/image";
+import { adminPath } from "@/lib/config/admin-path";
 
 interface EmojiItem {
   id: number;
@@ -88,10 +89,10 @@ export default function EmojiCollectionsPage() {
 
   useEffect(() => {
     if (status === "unauthenticated") {
-      router.push("/admin/login");
+      router.push(adminPath("/login"));
     }
     if (status === "authenticated" && session?.user?.role !== "super_admin") {
-      router.push("/admin/analytics");
+      router.push(adminPath("/analytics"));
     }
   }, [session, status, router]);
 

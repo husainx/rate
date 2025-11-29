@@ -7,6 +7,7 @@ export interface Vendor {
   slug: string;
   maxLocations?: number | null;
   maxDevices?: number | null;
+  logoUrl?: string | null;
 }
 
 interface VendorState {

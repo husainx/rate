@@ -42,6 +42,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import Image from "next/image";
 import { useRef } from "react";
+import { adminPath } from "@/lib/config/admin-path";
 
 interface EmojiCollection {
   id: number;
@@ -117,10 +118,10 @@ export default function SuperAdminVendorsPage() {
 
   useEffect(() => {
     if (status === "unauthenticated") {
-      router.push("/admin/login");
+      router.push(adminPath("/login"));
     }
     if (status === "authenticated" && session?.user?.role !== "super_admin") {
-      router.push("/admin/dashboard");
+      router.push(adminPath("/super-admin/dashboard"));
     }
   }, [session, status, router]);
 

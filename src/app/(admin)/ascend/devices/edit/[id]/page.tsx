@@ -18,6 +18,7 @@ import {
 import { LocationSelector } from "@/components/ui/location-selector";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { adminPath } from "@/lib/config/admin-path";
 
 interface Location {
   id: number;
@@ -140,7 +141,7 @@ export default function EditDevicePage() {
         throw new Error(data.error || "Failed to update device");
       }
 
-      router.push("/admin/devices");
+      router.push(adminPath("/devices"));
     } catch (err: any) {
       setError(err.message);
     } finally {

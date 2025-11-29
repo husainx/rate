@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { AlertCircle } from "lucide-react";
+import { adminPath } from "@/lib/config/admin-path";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -29,9 +30,9 @@ export default function LoginPage() {
     if (status === "authenticated" && session?.user) {
       const userRole = session.user.role;
       if (userRole === "super_admin") {
-        router.push("/admin/super-admin/dashboard");
+        router.push(adminPath("/super-admin/dashboard"));
       } else {
-        router.push("/admin/analytics");
+        router.push(adminPath("/analytics"));
       }
     }
   }, [status, session, router]);
@@ -58,7 +59,7 @@ export default function LoginPage() {
         router.refresh();
         // Small delay to ensure session is established
         setTimeout(() => {
-          window.location.href = "/admin";
+          window.location.href = adminPath();
         }, 200);
       }
     } catch (err) {

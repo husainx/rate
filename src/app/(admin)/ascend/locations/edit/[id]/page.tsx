@@ -1,11 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { AdminLayout } from "@/components/layout/admin-layout";
 import { PageHeader } from "@/components/layout/page-header";
-import { useVendor } from "@/components/providers/vendor-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { adminPath } from "@/lib/config/admin-path";
 import {
   Dialog,
   DialogContent,
@@ -44,17 +44,21 @@ interface LocationType {
   name: string;
 }
 
-export default function NewLocationPage() {
+export default function EditLocationPage() {
   const router = useRouter();
-  const { selectedVendor } = useVendor();
+  const params = useParams();
+  const locationId = params.id as string;
+
+  const [location, setLocation] = useState<Location | null>(null);
+  const [locations, setLocations] = useState<Location[]>([]);
+  const [locationTypes, setLocationTypes] = useState<LocationType[]>([]);
   const [formData, setFormData] = useState({
     name: "",
     typeId: "",
     parentId: "none",
   });
-  const [locations, setLocations] = useState<Location[]>([]);
-  const [locationTypes, setLocationTypes] = useState<LocationType[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingLocation, setLoadingLocation] = useState(true);
   const [loadingLocations, setLoadingLocations] = useState(true);
   const [loadingTypes, setLoadingTypes] = useState(true);
   const [error, setError] = useState("");
@@ -64,17 +68,40 @@ export default function NewLocationPage() {
   const [typeError, setTypeError] = useState("");
 
   useEffect(() => {
-    if (selectedVendor) {
-      fetchLocations();
-      fetchLocationTypes();
+    fetchLocation();
+    fetchLocations();
+    fetchLocationTypes();
+  }, [locationId]);
+
+  const fetchLocation = async () => {
+    try {
+      const res = await fetch("/api/locations");
+      if (!res.ok) throw new Error("Failed to fetch locations");
+      const locations = await res.json();
+      const foundLocation = locations.find(
+        (l: Location) => l.id === parseInt(locationId)
+      );
+      if (!foundLocation) {
+        setError("Location not found");
+        return;
+      }
+      setLocation(foundLocation);
+      setFormData({
+        name: foundLocation.name,
+        typeId: foundLocation.typeId.toString(),
+        parentId: foundLocation.parentId?.toString() || "none",
+      });
+    } catch (error) {
+      console.error("Failed to fetch location:", error);
+      setError("Failed to load location");
+    } finally {
+      setLoadingLocation(false);
     }
-  }, [selectedVendor]);
+  };
 
   const fetchLocations = async () => {
-    if (!selectedVendor) return;
-
     try {
-      const res = await fetch(`/api/locations?vendorId=${selectedVendor.id}`);
+      const res = await fetch("/api/locations");
       const data = await res.json();
       setLocations(data);
     } catch (error) {
@@ -89,9 +116,6 @@ export default function NewLocationPage() {
       const res = await fetch("/api/location-types");
       const data = await res.json();
       setLocationTypes(data);
-      if (data.length > 0 && !formData.typeId) {
-        setFormData((prev) => ({ ...prev, typeId: data[0].id.toString() }));
-      }
     } catch (error) {
       console.error("Failed to fetch location types:", error);
     } finally {
@@ -134,33 +158,30 @@ export default function NewLocationPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedVendor) {
-      setError("Please select a vendor");
-      return;
-    }
-
     setLoading(true);
     setError("");
 
     try {
-      const res = await fetch(`/api/locations?vendorId=${selectedVendor.id}`, {
-        method: "POST",
+      const res = await fetch("/api/locations", {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          id: parseInt(locationId),
           name: formData.name,
           typeId: parseInt(formData.typeId),
           parentId:
             formData.parentId && formData.parentId !== "none"
               ? parseInt(formData.parentId)
-              : undefined,
+              : null,
         }),
       });
 
       if (!res.ok) {
-        throw new Error("Failed to create location");
+        const data = await res.json();
+        throw new Error(data.error || "Failed to update location");
       }
 
-      router.push("/admin/locations");
+      router.push(adminPath("/locations"));
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -168,17 +189,92 @@ export default function NewLocationPage() {
     }
   };
 
+  if (loadingLocation) {
+    return (
+      <AdminLayout>
+        <PageHeader
+          title="Edit Location"
+          backHref="/admin/locations"
+          backLabel="Back to Locations"
+        />
+        <div className="px-6 py-6">
+          <Card className="border border-border">
+            <CardHeader className="border-b border-border">
+              <CardTitle>Edit Location</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </AdminLayout>
+    );
+  }
+
+  if (!location) {
+    return (
+      <AdminLayout>
+        <PageHeader
+          title="Edit Location"
+          backHref="/admin/locations"
+          backLabel="Back to Locations"
+        />
+        <div className="px-6 py-6">
+          <Card className="border border-border">
+            <CardHeader className="border-b border-border">
+              <CardTitle>Edit Location</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="bg-destructive/10 border border-destructive text-destructive px-4 py-3 rounded-md text-sm">
+                {error || "Location not found"}
+              </div>
+              <div className="mt-4">
+                <Button asChild variant="outline" className="border-border">
+                  <Link href="/admin/locations">Back to Locations</Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </AdminLayout>
+    );
+  }
+
+  // Filter out the current location and its children from parent options to prevent circular references
+  const getValidParents = () => {
+    const excludeIds = new Set<number>([parseInt(locationId)]);
+
+    // Recursively collect all child IDs
+    const collectChildren = (parentId: number) => {
+      locations.forEach((loc) => {
+        if (loc.parentId === parentId) {
+          excludeIds.add(loc.id);
+          collectChildren(loc.id);
+        }
+      });
+    };
+    collectChildren(parseInt(locationId));
+
+    return locations.filter(
+      (loc) => !excludeIds.has(loc.id) && loc.parentId === null
+    );
+  };
+
   return (
     <AdminLayout>
       <PageHeader
-        title="New Location"
+        title="Edit Location"
         backHref="/admin/locations"
         backLabel="Back to Locations"
       />
       <div className="px-6 py-6">
         <Card className="border border-border">
           <CardHeader className="border-b border-border">
-            <CardTitle>Create New Location</CardTitle>
+            <CardTitle>Edit Location</CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
@@ -304,16 +400,11 @@ export default function NewLocationPage() {
                       <SelectItem value="none">
                         None (Top-level location)
                       </SelectItem>
-                      {locations
-                        .filter((location) => location.parentId === null)
-                        .map((location) => (
-                          <SelectItem
-                            key={location.id}
-                            value={location.id.toString()}
-                          >
-                            {location.name} ({location.type.name})
-                          </SelectItem>
-                        ))}
+                      {getValidParents().map((loc) => (
+                        <SelectItem key={loc.id} value={loc.id.toString()}>
+                          {loc.name} ({loc.type.name})
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 )}
@@ -333,7 +424,7 @@ export default function NewLocationPage() {
                   <Link href="/admin/locations">Cancel</Link>
                 </Button>
                 <Button type="submit" disabled={loading} className="flex-1">
-                  {loading ? "Creating..." : "Create Location"}
+                  {loading ? "Updating..." : "Update Location"}
                 </Button>
               </div>
             </form>

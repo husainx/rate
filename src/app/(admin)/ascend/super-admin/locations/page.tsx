@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Edit, AlertCircle } from "lucide-react";
 import Link from "next/link";
 import { useVendor } from "@/components/providers/vendor-context";
+import { adminPath } from "@/lib/config/admin-path";
 
 interface Location {
   id: number;
@@ -61,10 +62,10 @@ export default function SuperAdminLocationsPage() {
 
   useEffect(() => {
     if (status === "unauthenticated") {
-      router.push("/admin/login");
+      router.push(adminPath("/login"));
     }
     if (status === "authenticated" && session?.user?.role !== "super_admin") {
-      router.push("/admin/dashboard");
+      router.push(adminPath("/super-admin/dashboard"));
     }
   }, [session, status, router]);
 
