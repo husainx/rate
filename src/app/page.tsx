@@ -8,6 +8,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Smartphone, LayoutDashboard } from "lucide-react";
+import { adminPath } from "@/lib/config/admin-path";
 
 export default function Home() {
   return (
@@ -29,7 +30,7 @@ export default function Home() {
             </Link>
           </Button>
           <Button asChild size="lg" variant="secondary" className="w-full">
-            <Link href="/admin/analytics">
+            <Link href={adminPath("/analytics")}>
               <LayoutDashboard className="h-5 w-5 mr-2" />
               Admin Dashboard
             </Link>

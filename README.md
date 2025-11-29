@@ -57,7 +57,7 @@ A multi-location customer rating system built with Next.js 16, Drizzle ORM, and 
 
 5. **Open your browser:**
    - Kiosk mode: http://localhost:3000/kiosk
-   - Admin dashboard: http://localhost:3000/admin/dashboard
+   - Admin dashboard: http://localhost:3000/cp/analytics (default path, configurable via `ADMIN_BASE_PATH`)
 
 ## Project Structure
 

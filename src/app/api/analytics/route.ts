@@ -1,3 +1,24 @@
+/**
+ * DEPRECATED: This route is now handled by Elysia at /api/analytics
+ * See: src/lib/elysia/routes/analytics.ts
+ * This file is kept for reference but is no longer used.
+ * Forwarding to Elysia catch-all route.
+ */
+
+import { elysiaApp, modifyRequestForElysia } from "../[[...slug]]/route";
+
+// Re-export handlers that forward to Elysia
+export async function GET(req: Request) {
+  return elysiaApp.handle(modifyRequestForElysia(req));
+}
+
+export async function POST(req: Request) {
+  return elysiaApp.handle(modifyRequestForElysia(req));
+}
+
+export const maxDuration = 20;
+
+/*
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -565,3 +586,4 @@ export async function GET(req: Request) {
     );
   }
 }
+*/

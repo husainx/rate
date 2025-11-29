@@ -7,16 +7,19 @@ import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 
+import { ADMIN_BASE_PATH, adminLoginPath } from "@/lib/config/admin-path";
+
 export const authConfig = {
   pages: {
-    signIn: "/admin/login",
+    signIn: adminLoginPath(),
   },
   callbacks: {
     authorized({ auth, request: { nextUrl } }) {
       // Check if user exists and is valid (has required properties)
       const user = auth?.user;
       const isLoggedIn = !!(user && user.id && user.email);
-      const isOnAdmin = nextUrl.pathname.startsWith("/admin");
+      const isOnAdmin = nextUrl.pathname.startsWith("/admin") ||
+                        nextUrl.pathname.startsWith(ADMIN_BASE_PATH);
       if (isOnAdmin) {
         if (isLoggedIn) return true;
         return false; // Redirect unauthenticated users to login page

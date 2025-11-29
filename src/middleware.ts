@@ -1,10 +1,14 @@
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
+import { ADMIN_BASE_PATH, adminPath, adminLoginPath } from "@/lib/config/admin-path";
 
 // Optimize middleware execution time
+// Note: Matcher must be static, so we include /admin to return 404 for old URLs, and /ascend for the new path
+// The actual path is determined dynamically from ADMIN_BASE_PATH
 export const config = {
   matcher: [
-    "/admin/:path*",
+    "/admin/:path*", // Catch old admin URLs to return 404
+    "/ascend/:path*", // New admin path
     "/api/:path*",
   ],
   // Skip middleware for static files and Next.js internals
@@ -48,39 +52,45 @@ export default auth((req) => {
   const isLoggedIn = !!(user && user.id && user.email);
   const userRole = user?.role;
 
-  const isOnAdmin = nextUrl.pathname.startsWith("/admin");
-  const isOnLogin = nextUrl.pathname.startsWith("/admin/login");
-  const isAdminRoot = nextUrl.pathname === "/admin";
+  // Return 404 for old /admin paths (don't reveal the new path)
+  if (nextUrl.pathname.startsWith("/admin")) {
+    return new NextResponse(null, { status: 404 });
+  }
+
+  // Check if on admin path (new configurable path)
+  const isOnAdmin = nextUrl.pathname.startsWith(ADMIN_BASE_PATH);
+  const isOnLogin = nextUrl.pathname.startsWith(adminLoginPath());
+  const isAdminRoot = nextUrl.pathname === ADMIN_BASE_PATH;
 
   // Admin API routes that require authentication
   const isAdminApiRoute = nextUrl.pathname.startsWith("/api/") &&
     !isPublicApiRoute &&
     !isRatingsPost;
 
-  // Handle /admin root path redirect
+  // Handle admin root path redirect
   if (isAdminRoot) {
     if (!isLoggedIn) {
-      return NextResponse.redirect(new URL("/admin/login", nextUrl));
+      return NextResponse.redirect(new URL(adminLoginPath(), nextUrl));
     }
     // Redirect based on user role
     if (userRole === "super_admin") {
-      return NextResponse.redirect(new URL("/admin/super-admin/dashboard", nextUrl));
+      return NextResponse.redirect(new URL(adminPath("/super-admin/dashboard"), nextUrl));
     } else {
-      return NextResponse.redirect(new URL("/admin/analytics", nextUrl));
+      return NextResponse.redirect(new URL(adminPath("/analytics"), nextUrl));
     }
   }
 
   // Protect admin pages
   if (isOnAdmin && !isOnLogin && !isLoggedIn) {
-    return NextResponse.redirect(new URL("/admin/login", nextUrl));
+    return NextResponse.redirect(new URL(adminLoginPath(), nextUrl));
   }
 
   if (isOnLogin && isLoggedIn) {
     // Redirect logged-in users to appropriate dashboard
     if (userRole === "super_admin") {
-      return NextResponse.redirect(new URL("/admin/super-admin/dashboard", nextUrl));
+      return NextResponse.redirect(new URL(adminPath("/super-admin/dashboard"), nextUrl));
     } else {
-      return NextResponse.redirect(new URL("/admin/analytics", nextUrl));
+      return NextResponse.redirect(new URL(adminPath("/analytics"), nextUrl));
     }
   }
 
