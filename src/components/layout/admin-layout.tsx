@@ -118,6 +118,8 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               <Building2 className="h-16 w-16 text-sidebar-foreground/50" />
             </div>
           )}
+          {/* CFBS Text - Below Logo */}
+          <p className="text-sm font-medium text-sidebar-foreground/70">CFBS</p>
         </div>
 
         {/* User Info Section */}
@@ -206,11 +208,6 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             <LogOut className="h-4 w-4 mr-2" />
             Sign Out
           </Button>
-        </div>
-
-        {/* CFBS Text - Bottom */}
-        <div className="p-4 border-t border-sidebar-border flex-shrink-0 text-center">
-          <p className="text-sm font-medium text-sidebar-foreground/70">CFBS</p>
         </div>
       </aside>
 
