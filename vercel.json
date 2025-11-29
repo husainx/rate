@@ -10,7 +10,3 @@
     }
   ]
 }
-// {
-//       "path": "/api/cron/refresh-hourly-stats",
-//       "schedule": "0 * * * *"
-//     },
