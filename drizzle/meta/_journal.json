@@ -43,6 +43,13 @@
       "when": 1764222917729,
       "tag": "0005_flawless_redwing",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1764262041569,
+      "tag": "0006_young_vargas",
+      "breakpoints": true
     }
   ]
 }

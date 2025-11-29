@@ -23,12 +23,17 @@ const LineChart = dynamic(
   { ssr: false }
 );
 
+const ComposedChart = dynamic(
+  () => import("recharts").then((mod) => mod.ComposedChart),
+  { ssr: false }
+);
+
 const PieChart = dynamic(() => import("recharts").then((mod) => mod.PieChart), {
   ssr: false,
 });
 
 // Re-export chart components
-export { ResponsiveContainer, AreaChart, BarChart, LineChart, PieChart };
+export { ResponsiveContainer, AreaChart, BarChart, LineChart, ComposedChart, PieChart };
 
 // Re-export other components that don't need dynamic import
 export {

@@ -21,6 +21,10 @@ import { refreshDailyFeedbackStats, refreshDailyFeedbackStatsForLastDays } from 
 export const maxDuration = 60; // Allow up to 60 seconds for large date ranges
 
 export async function GET(req: Request) {
+  // Optional: Add CRON_SECRET environment variable for production security
+  // For now, allowing access since middleware handles public routes
+  // In production, you can add: if (process.env.CRON_SECRET && req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) return 401
+
   try {
     const { searchParams } = new URL(req.url);
     const daysParam = searchParams.get("days");

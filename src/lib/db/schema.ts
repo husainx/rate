@@ -148,29 +148,106 @@ export const emojiItems = pgTable("emoji_items", {
 }));
 
 // Daily aggregated stats table for fast report generation
-export const feedbackDailyDeviceStats = pgTable("feedback_daily_device_stats", {
-  id: serial("id").primaryKey(),
-  day: date("day").notNull(), // Date for the aggregation (YYYY-MM-DD)
-  deviceId: integer("device_id").references(() => devices.id).notNull(),
-  primaryLocationId: integer("primary_location_id").references(() => locations.id), // Parent/top-level location
-  secondaryLocationId: integer("secondary_location_id").references(() => locations.id), // Device's direct location
-  vendorId: integer("vendor_id").references(() => vendors.id).notNull(),
-  count1: integer("count_1").default(0).notNull(), // Count of rating 1
-  count2: integer("count_2").default(0).notNull(), // Count of rating 2
-  count3: integer("count_3").default(0).notNull(), // Count of rating 3
-  count4: integer("count_4").default(0).notNull(), // Count of rating 4
-  count5: integer("count_5").default(0).notNull(), // Count of rating 5
-  totalCount: integer("total_count").default(0).notNull(), // Total ratings for the day
-  avgRating: real("avg_rating"), // Average rating for the day
-  lowCount: integer("low_count").default(0).notNull(), // Count of ratings <= 2
-  contactLowCount: integer("contact_low_count").default(0).notNull(), // Count of low ratings (<=2) with contact info
-  createdAt: timestamp("created_at").defaultNow(),
-  updatedAt: timestamp("updated_at").defaultNow(),
-}, (table) => ({
-  uniqueDayDevice: unique().on(table.day, table.deviceId), // UNIQUE (day, device_id)
-  primaryLocationDayIdx: index("feedback_daily_device_stats_primary_location_day_idx").on(table.primaryLocationId, table.day), // INDEX (primary_location_id, day)
-  secondaryLocationDayIdx: index("feedback_daily_device_stats_secondary_location_day_idx").on(table.secondaryLocationId, table.day), // INDEX (secondary_location_id, day)
-}));
+export const feedbackDailyDeviceStats = pgTable(
+  "feedback_daily_device_stats",
+  {
+    id: serial("id").primaryKey(),
+    day: date("day").notNull(), // e.g. 2025-11-27
+    deviceId: integer("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    primaryLocationId: integer("primary_location_id").references(
+      () => locations.id,
+      { onDelete: "set null" },
+    ),
+    secondaryLocationId: integer("secondary_location_id").references(
+      () => locations.id,
+      { onDelete: "set null" },
+    ),
+    vendorId: integer("vendor_id")
+      .notNull()
+      .references(() => vendors.id, { onDelete: "cascade" }),
+    count1: integer("count_1").default(0).notNull(),
+    count2: integer("count_2").default(0).notNull(),
+    count3: integer("count_3").default(0).notNull(),
+    count4: integer("count_4").default(0).notNull(),
+    count5: integer("count_5").default(0).notNull(),
+    totalCount: integer("total_count").default(0).notNull(),
+    avgRating: real("avg_rating"),
+    lowCount: integer("low_count").default(0).notNull(),
+    contactLowCount: integer("contact_low_count").default(0).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    // 👉 guarantees 1 record per device per day
+    uniqueDayDevice: unique("feedback_daily_device_stats_day_device_uniq").on(
+      table.day,
+      table.deviceId,
+    ),
+    primaryLocationDayIdx: index(
+      "feedback_daily_device_stats_primary_location_day_idx",
+    ).on(table.primaryLocationId, table.day),
+    secondaryLocationDayIdx: index(
+      "feedback_daily_device_stats_secondary_location_day_idx",
+    ).on(table.secondaryLocationId, table.day),
+    vendorDayIdx: index("feedback_daily_device_stats_vendor_day_idx").on(
+      table.vendorId,
+      table.day,
+    ),
+  }),
+);
+
+// Hourly aggregated stats table for fast report generation
+export const feedbackHourlyDeviceStats = pgTable(
+  "feedback_hourly_device_stats",
+  {
+    id: serial("id").primaryKey(),
+    // Start of the hour (e.g. 2025-11-27 14:00:00)
+    hour: timestamp("hour").notNull(),
+    deviceId: integer("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    primaryLocationId: integer("primary_location_id").references(
+      () => locations.id,
+      { onDelete: "set null" },
+    ),
+    secondaryLocationId: integer("secondary_location_id").references(
+      () => locations.id,
+      { onDelete: "set null" },
+    ),
+    vendorId: integer("vendor_id")
+      .notNull()
+      .references(() => vendors.id, { onDelete: "cascade" }),
+    count1: integer("count_1").default(0).notNull(),
+    count2: integer("count_2").default(0).notNull(),
+    count3: integer("count_3").default(0).notNull(),
+    count4: integer("count_4").default(0).notNull(),
+    count5: integer("count_5").default(0).notNull(),
+    totalCount: integer("total_count").default(0).notNull(),
+    avgRating: real("avg_rating"),
+    lowCount: integer("low_count").default(0).notNull(),
+    contactLowCount: integer("contact_low_count").default(0).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    // 👉 guarantees 1 record per device per hour
+    uniqueHourDevice: unique(
+      "feedback_hourly_device_stats_hour_device_uniq",
+    ).on(table.hour, table.deviceId),
+    primaryLocationHourIdx: index(
+      "feedback_hourly_device_stats_primary_location_hour_idx",
+    ).on(table.primaryLocationId, table.hour),
+    secondaryLocationHourIdx: index(
+      "feedback_hourly_device_stats_secondary_location_hour_idx",
+    ).on(table.secondaryLocationId, table.hour),
+    vendorHourIdx: index("feedback_hourly_device_stats_vendor_hour_idx").on(
+      table.vendorId,
+      table.hour,
+    ),
+  }),
+);
 
 // Relations
 export const vendorsRelations = relations(vendors, ({ many, one }) => ({
@@ -187,6 +264,7 @@ export const vendorsRelations = relations(vendors, ({ many, one }) => ({
   }),
   emojiCollections: many(emojiCollections),
   dailyDeviceStats: many(feedbackDailyDeviceStats),
+  hourlyDeviceStats: many(feedbackHourlyDeviceStats),
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -226,6 +304,12 @@ export const locationsRelations = relations(locations, ({ many, one }) => ({
   dailyStatsAsSecondary: many(feedbackDailyDeviceStats, {
     relationName: "secondaryLocation",
   }),
+  hourlyStatsAsPrimary: many(feedbackHourlyDeviceStats, {
+    relationName: "primaryLocationHourly",
+  }),
+  hourlyStatsAsSecondary: many(feedbackHourlyDeviceStats, {
+    relationName: "secondaryLocationHourly",
+  }),
 }));
 
 export const deviceProfilesRelations = relations(deviceProfiles, ({ one, many }) => ({
@@ -251,6 +335,7 @@ export const devicesRelations = relations(devices, ({ one, many }) => ({
   }),
   ratings: many(ratings),
   dailyStats: many(feedbackDailyDeviceStats),
+  hourlyStats: many(feedbackHourlyDeviceStats),
 }));
 
 export const ratingsRelations = relations(ratings, ({ one }) => ({
@@ -311,6 +396,27 @@ export const feedbackDailyDeviceStatsRelations = relations(feedbackDailyDeviceSt
   }),
   vendor: one(vendors, {
     fields: [feedbackDailyDeviceStats.vendorId],
+    references: [vendors.id],
+  }),
+}));
+
+export const feedbackHourlyDeviceStatsRelations = relations(feedbackHourlyDeviceStats, ({ one }) => ({
+  device: one(devices, {
+    fields: [feedbackHourlyDeviceStats.deviceId],
+    references: [devices.id],
+  }),
+  primaryLocation: one(locations, {
+    fields: [feedbackHourlyDeviceStats.primaryLocationId],
+    references: [locations.id],
+    relationName: "primaryLocationHourly",
+  }),
+  secondaryLocation: one(locations, {
+    fields: [feedbackHourlyDeviceStats.secondaryLocationId],
+    references: [locations.id],
+    relationName: "secondaryLocationHourly",
+  }),
+  vendor: one(vendors, {
+    fields: [feedbackHourlyDeviceStats.vendorId],
     references: [vendors.id],
   }),
 }));

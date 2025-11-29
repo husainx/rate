@@ -4,6 +4,7 @@ import { ratings, devices, locations, userVendors } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { eq, desc, gte, lte, and, count, inArray } from "drizzle-orm";
+import { recordRatingEvent } from "@/lib/jobs/recordRatingEvent";
 
 // Optimize for Vercel serverless
 export const runtime = "nodejs";
@@ -33,6 +34,21 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unknown device" }, { status: 401 });
   }
 
+  // Get the location to determine primary location (parentId)
+  const location = await db.query.locations.findFirst({
+    where: eq(locations.id, device.locationId),
+    columns: {
+      id: true,
+      parentId: true,
+    },
+  });
+
+  const primaryLocationId = location?.parentId || null;
+  const secondaryLocationId = device.locationId;
+  const hasContact = !!(parsed.data.contact && parsed.data.contact.trim());
+
+  // Insert rating
+  const createdAt = new Date();
   await db.insert(ratings).values({
     deviceId: device.id,
     locationId: device.locationId,
@@ -41,7 +57,24 @@ export async function POST(req: Request) {
     comment: parsed.data.comment,
     customerName: parsed.data.customerName,
     contact: parsed.data.contact,
+    createdAt,
   });
+
+  // Update hourly and daily stats
+  try {
+    await recordRatingEvent({
+      score: parsed.data.score,
+      deviceId: device.id,
+      vendorId: device.vendorId,
+      primaryLocationId,
+      secondaryLocationId,
+      hasContact,
+      createdAt,
+    });
+  } catch (error) {
+    // Log error but don't fail the rating submission
+    console.error("[Ratings API] Error updating stats:", error);
+  }
 
   return NextResponse.json({ ok: true });
 }

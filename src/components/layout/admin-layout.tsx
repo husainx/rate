@@ -28,6 +28,7 @@ import {
   Palette,
   Smile,
   Settings,
+  BarChart3,
 } from "lucide-react";
 
 interface AdminLayoutProps {
@@ -49,6 +50,7 @@ const superAdminNavigation = [
 
 const vendorAdminNavigation = [
   { name: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { name: "Analytics", href: "/admin/analytics", icon: BarChart3 },
   { name: "Users", href: "/admin/users", icon: Users },
   { name: "Devices", href: "/admin/devices", icon: Smartphone },
   { name: "Locations", href: "/admin/locations", icon: MapPin },

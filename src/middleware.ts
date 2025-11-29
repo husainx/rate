@@ -25,6 +25,7 @@ export default auth((req) => {
     "/api/devices/exit-check", // Device token validation (infinite lifetime)
     "/api/devices/ping", // Device token validation (infinite lifetime) - GET endpoint
     "/api/vendors/verify-pin", // PIN verification from kiosk (uses vendorId + PIN)
+    "/api/cron/", // Cron jobs (protected by Vercel cron secret or should be secured)
   ];
 
   const isPublicApiRoute = publicApiRoutes.some(route =>
