@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { VendorProvider } from "./providers/vendor-context";
 import { ThemeProvider } from "./providers/theme-provider";
+import { NotificationProvider } from "./providers/notification-context";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -24,7 +25,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <SessionProvider>
         <ThemeProvider>
-          <VendorProvider>{children}</VendorProvider>
+          <NotificationProvider>
+            <VendorProvider>{children}</VendorProvider>
+          </NotificationProvider>
         </ThemeProvider>
       </SessionProvider>
     </QueryClientProvider>

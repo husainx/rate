@@ -195,6 +195,17 @@ export const feedbackDailyDeviceStats = pgTable(
       table.vendorId,
       table.day,
     ),
+    // Composite indexes for analytics queries (vendorId + location + date)
+    vendorPrimaryDayIdx: index("feedback_daily_device_stats_vendor_primary_day_idx").on(
+      table.vendorId,
+      table.primaryLocationId,
+      table.day,
+    ),
+    vendorSecondaryDayIdx: index("feedback_daily_device_stats_vendor_secondary_day_idx").on(
+      table.vendorId,
+      table.secondaryLocationId,
+      table.day,
+    ),
   }),
 );
 
@@ -244,6 +255,17 @@ export const feedbackHourlyDeviceStats = pgTable(
     ).on(table.secondaryLocationId, table.hour),
     vendorHourIdx: index("feedback_hourly_device_stats_vendor_hour_idx").on(
       table.vendorId,
+      table.hour,
+    ),
+    // Composite indexes for analytics queries (vendorId + location + hour)
+    vendorPrimaryHourIdx: index("feedback_hourly_device_stats_vendor_primary_hour_idx").on(
+      table.vendorId,
+      table.primaryLocationId,
+      table.hour,
+    ),
+    vendorSecondaryHourIdx: index("feedback_hourly_device_stats_vendor_secondary_hour_idx").on(
+      table.vendorId,
+      table.secondaryLocationId,
       table.hour,
     ),
   }),

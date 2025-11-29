@@ -46,8 +46,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { SentimentGauge } from "@/components/charts/sentiment-gauge";
 import { DayOfWeekHeatmap } from "@/components/charts/day-of-week-heatmap";
 import { format } from "date-fns";
-import { motion, AnimatePresence } from "framer-motion";
-import { CheckCircle2, XCircle, X } from "lucide-react";
+import { useNotification } from "@/components/providers/notification-context";
+import Image from "next/image";
 
 interface Location {
   id: number;
@@ -157,7 +157,7 @@ interface Alert {
   deviceLabel: string;
 }
 
-type DateRangePreset = "today" | "last7" | "last30" | "custom";
+type DateRangePreset = "today" | "yesterday" | "last7" | "last30" | "custom";
 
 // Heatmap Visualization Component
 function HeatmapVisualization({
@@ -354,26 +354,35 @@ function HeatmapVisualization({
 export default function AnalyticsPage() {
   const { selectedVendor } = useVendor();
   const { data: session } = useSession();
+  const { showSuccess, showError } = useNotification();
   const [analyticsData, setAnalyticsData] = useState<AnalyticsData | null>(
     null
   );
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
+  const [devices, setDevices] = useState<Array<{ id: number; label: string }>>(
+    []
+  );
   const [loading, setLoading] = useState(true);
   const [mounted, setMounted] = useState(false);
   const [selectedHospital, setSelectedHospital] = useState<string>("all");
   const [selectedFloor, setSelectedFloor] = useState<string>("all");
+  const [selectedDevice, setSelectedDevice] = useState<string>("all");
   const [dateRangePreset, setDateRangePreset] =
     useState<DateRangePreset>("last7");
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
   const [refreshingStats, setRefreshingStats] = useState(false);
   const [activeTab, setActiveTab] = useState<"hourly" | "daily">("hourly");
-  const [refreshNotification, setRefreshNotification] = useState<{
-    type: "success" | "error";
-    message: string;
-    details?: string[];
-  } | null>(null);
   const lastFetchedVendorRef = useRef<number | null>(null);
+  const [emojiItems, setEmojiItems] = useState<
+    Array<{
+      id: number;
+      name: string;
+      fileUrl: string;
+      fileType: string;
+      order: number;
+    }>
+  >([]);
 
   useEffect(() => {
     setMounted(true);
@@ -389,6 +398,12 @@ export default function AnalyticsPage() {
       switch (preset) {
         case "today":
           startDate.setHours(0, 0, 0, 0);
+          break;
+        case "yesterday":
+          startDate.setDate(startDate.getDate() - 1);
+          startDate.setHours(0, 0, 0, 0);
+          endDate.setDate(endDate.getDate() - 1);
+          endDate.setHours(23, 59, 59, 999);
           break;
         case "last7":
           startDate.setDate(startDate.getDate() - 7);
@@ -441,6 +456,35 @@ export default function AnalyticsPage() {
     }
   }, [session?.user?.selectedVendorId]);
 
+  // Fetch devices filtered by sub location
+  const fetchDevices = useCallback(async () => {
+    const sessionVendorId = session?.user?.selectedVendorId
+      ? parseInt(session.user.selectedVendorId)
+      : null;
+
+    if (!sessionVendorId || !selectedFloor || selectedFloor === "all") {
+      setDevices([]);
+      setSelectedDevice("all");
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/devices");
+      const data = await res.json();
+      const devicesArray = Array.isArray(data) ? data : [];
+      // Filter devices by selected sub location
+      const filteredDevices = devicesArray.filter(
+        (d: any) => d.locationId && d.locationId.toString() === selectedFloor
+      );
+      setDevices(
+        filteredDevices.map((d: any) => ({ id: d.id, label: d.label }))
+      );
+    } catch (error) {
+      console.error("Error fetching devices:", error);
+      setDevices([]);
+    }
+  }, [session?.user?.selectedVendorId, selectedFloor]);
+
   // Fetch analytics data
   const fetchAnalytics = useCallback(async () => {
     const sessionVendorId = session?.user?.selectedVendorId
@@ -466,6 +510,9 @@ export default function AnalyticsPage() {
       }
       if (selectedFloor && selectedFloor !== "all") {
         params.append("secondaryLocationId", selectedFloor);
+      }
+      if (selectedDevice && selectedDevice !== "all") {
+        params.append("deviceId", selectedDevice);
       }
 
       const response = await fetch(`/api/analytics?${params.toString()}`);
@@ -507,6 +554,9 @@ export default function AnalyticsPage() {
       if (selectedFloor && selectedFloor !== "all") {
         params.append("secondaryLocationId", selectedFloor);
       }
+      if (selectedDevice && selectedDevice !== "all") {
+        params.append("deviceId", selectedDevice);
+      }
 
       const response = await fetch(
         `/api/analytics/alerts?${params.toString()}`
@@ -521,6 +571,7 @@ export default function AnalyticsPage() {
     session?.user?.selectedVendorId,
     selectedHospital,
     selectedFloor,
+    selectedDevice,
     dateRangePreset,
     getDateRangeFromPreset,
   ]);
@@ -536,6 +587,7 @@ export default function AnalyticsPage() {
         setAnalyticsData(null);
         setAlerts([]);
         setLocations([]);
+        setDevices([]);
         setLoading(true);
       }
     }
@@ -566,25 +618,30 @@ export default function AnalyticsPage() {
     mounted,
     session?.user?.selectedVendorId,
     fetchLocations,
+    fetchDevices,
     fetchAnalytics,
     fetchAlerts,
   ]);
 
-  // Refetch when filters change
-  useEffect(() => {
+  // Manual filter apply handler
+  const handleApplyFilters = useCallback(() => {
     if (mounted && lastFetchedVendorRef.current) {
       fetchAnalytics();
       fetchAlerts();
     }
-  }, [
-    selectedHospital,
-    selectedFloor,
-    dateRangePreset,
-    dateRange,
-    mounted,
-    fetchAnalytics,
-    fetchAlerts,
-  ]);
+  }, [mounted, fetchAnalytics, fetchAlerts]);
+
+  // Fetch devices when sub location changes and reset device selection
+  useEffect(() => {
+    if (mounted && lastFetchedVendorRef.current) {
+      if (selectedFloor && selectedFloor !== "all") {
+        fetchDevices();
+      } else {
+        setDevices([]);
+        setSelectedDevice("all");
+      }
+    }
+  }, [mounted, selectedFloor, fetchDevices]);
 
   // Get primary locations (no parent)
   const hospitals = locations.filter((loc) => !loc.parentId);
@@ -605,6 +662,55 @@ export default function AnalyticsPage() {
     }
   }, [selectedHospital, floors, selectedFloor]);
 
+  // Fetch emoji items for vendor
+  const fetchEmojiItems = useCallback(async () => {
+    if (!selectedVendor?.id) {
+      setEmojiItems([]);
+      return;
+    }
+
+    try {
+      // Fetch vendor with emoji pack
+      const res = await fetch("/api/vendors");
+      const vendors = await res.json();
+      const vendor = Array.isArray(vendors)
+        ? vendors.find((v: any) => v.id === selectedVendor.id)
+        : null;
+
+      if (vendor?.emojiPackId) {
+        // Fetch emoji items for the collection
+        const itemsRes = await fetch(
+          `/api/emoji-items?collectionId=${vendor.emojiPackId}`
+        );
+        const items = await itemsRes.json();
+        setEmojiItems(Array.isArray(items) ? items : []);
+      } else {
+        setEmojiItems([]);
+      }
+    } catch (error) {
+      console.error("Error fetching emoji items:", error);
+      setEmojiItems([]);
+    }
+  }, [selectedVendor?.id]);
+
+  // Fetch emoji items when vendor changes
+  useEffect(() => {
+    fetchEmojiItems();
+  }, [fetchEmojiItems]);
+
+  // Get emoji for rating (rating 1 = order 4, rating 5 = order 0)
+  const getEmojiForRating = (rating: number) => {
+    if (emojiItems.length === 0) return null;
+    const targetOrder = 5 - rating; // Rating 1 -> order 4, Rating 5 -> order 0
+    const item = emojiItems.find((item) => item.order === targetOrder);
+    // Fallback to reversed array index if order doesn't match
+    if (!item && emojiItems.length >= rating) {
+      const reversedIndex = emojiItems.length - rating;
+      return emojiItems[reversedIndex] || null;
+    }
+    return item || null;
+  };
+
   // Get rating distribution data
   const getRatingDistribution = () => {
     if (!analyticsData?.overall) return [];
@@ -616,38 +722,30 @@ export default function AnalyticsPage() {
       count5 = 0,
       totalCount = 0,
     } = analyticsData.overall;
-    return [
-      {
-        rating: "⭐1",
-        count: count1,
-        percent:
-          totalCount > 0 ? ((count1 / totalCount) * 100).toFixed(1) : "0",
-      },
-      {
-        rating: "⭐2",
-        count: count2,
-        percent:
-          totalCount > 0 ? ((count2 / totalCount) * 100).toFixed(1) : "0",
-      },
-      {
-        rating: "⭐3",
-        count: count3,
-        percent:
-          totalCount > 0 ? ((count3 / totalCount) * 100).toFixed(1) : "0",
-      },
-      {
-        rating: "⭐4",
-        count: count4,
-        percent:
-          totalCount > 0 ? ((count4 / totalCount) * 100).toFixed(1) : "0",
-      },
-      {
-        rating: "⭐5",
-        count: count5,
-        percent:
-          totalCount > 0 ? ((count5 / totalCount) * 100).toFixed(1) : "0",
-      },
-    ];
+
+    const ratings = [5, 4, 3, 2, 1]; // Reverse order: best to worst
+    const counts = [count5, count4, count3, count2, count1];
+
+    return ratings.map((rating, index) => {
+      const emoji = getEmojiForRating(rating);
+      const count = counts[index];
+      const percent =
+        totalCount > 0 ? ((count / totalCount) * 100).toFixed(1) : "0";
+
+      return {
+        rating,
+        count,
+        percent,
+        emoji: emoji
+          ? {
+              fileUrl: emoji.fileUrl,
+              fileType: emoji.fileType,
+              name: emoji.name,
+            }
+          : null,
+        label: emoji ? emoji.name : `Rating ${rating}`,
+      };
+    });
   };
 
   // Get color for rating badge
@@ -867,16 +965,7 @@ export default function AnalyticsPage() {
         await fetchAlerts();
 
         // Show success notification
-        setRefreshNotification({
-          type: "success",
-          message: "Successfully refreshed stats",
-          details: ["Analytics data updated"],
-        });
-
-        // Auto-dismiss after 5 seconds
-        setTimeout(() => {
-          setRefreshNotification(null);
-        }, 5000);
+        showSuccess("Successfully refreshed stats", ["Analytics data updated"]);
       } else {
         const errors = [];
         if (!dailyData.success)
@@ -887,16 +976,9 @@ export default function AnalyticsPage() {
       }
     } catch (error) {
       console.error("Error refreshing stats:", error);
-      setRefreshNotification({
-        type: "error",
-        message: "Failed to refresh stats",
-        details: [error instanceof Error ? error.message : "Unknown error"],
-      });
-
-      // Auto-dismiss after 7 seconds for errors
-      setTimeout(() => {
-        setRefreshNotification(null);
-      }, 7000);
+      showError("Failed to refresh stats", [
+        error instanceof Error ? error.message : "Unknown error",
+      ]);
     } finally {
       setRefreshingStats(false);
       setLoading(false);
@@ -910,94 +992,26 @@ export default function AnalyticsPage() {
         {/* Global Controls */}
         <Card className="border border-border">
           <CardHeader className="border-b border-border">
-            <div className="flex items-center justify-between relative">
+            <div className="flex items-center justify-between">
               <CardTitle>Filters</CardTitle>
-              <div className="relative">
-                <Button
-                  onClick={handleRefreshStats}
-                  disabled={refreshingStats}
-                  variant="outline"
-                  size="sm"
-                  className="border-border"
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 mr-2 ${
-                      refreshingStats ? "animate-spin" : ""
-                    }`}
-                  />
-                  {refreshingStats ? "Refreshing..." : "Refresh Stats"}
-                </Button>
-
-                {/* Glass-style Notification */}
-                <AnimatePresence>
-                  {refreshNotification && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 20, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                      transition={{ duration: 0.2 }}
-                      className="fixed right-6 bottom-6 z-50 min-w-[320px] max-w-[400px]"
-                    >
-                      <div
-                        className={`
-                          backdrop-blur-md bg-background/80 border rounded-lg shadow-xl
-                          ${
-                            refreshNotification.type === "success"
-                              ? "border-green-500/50 bg-green-50/80 dark:bg-green-950/30"
-                              : "border-red-500/50 bg-red-50/80 dark:bg-red-950/30"
-                          }
-                        `}
-                      >
-                        <div className="p-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-start gap-3 flex-1">
-                              {refreshNotification.type === "success" ? (
-                                <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
-                              ) : (
-                                <XCircle className="h-5 w-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
-                              )}
-                              <div className="flex-1 min-w-0">
-                                <div className="font-semibold text-sm mb-1">
-                                  {refreshNotification.message}
-                                </div>
-                                {refreshNotification.details &&
-                                  refreshNotification.details.length > 0 && (
-                                    <ul className="text-xs text-muted-foreground space-y-1 mt-2">
-                                      {refreshNotification.details.map(
-                                        (detail, idx) => (
-                                          <li
-                                            key={idx}
-                                            className="flex items-start gap-2"
-                                          >
-                                            <span className="text-muted-foreground/60">
-                                              •
-                                            </span>
-                                            <span>{detail}</span>
-                                          </li>
-                                        )
-                                      )}
-                                    </ul>
-                                  )}
-                              </div>
-                            </div>
-                            <button
-                              onClick={() => setRefreshNotification(null)}
-                              className="flex-shrink-0 text-muted-foreground hover:text-foreground transition-colors"
-                              aria-label="Close notification"
-                            >
-                              <X className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+              <Button
+                onClick={handleRefreshStats}
+                disabled={refreshingStats}
+                variant="outline"
+                size="sm"
+                className="border-border"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 mr-2 ${
+                    refreshingStats ? "animate-spin" : ""
+                  }`}
+                />
+                {refreshingStats ? "Refreshing..." : "Refresh Stats"}
+              </Button>
             </div>
           </CardHeader>
           <CardContent className="pt-6">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="hospital">Primary Location</Label>
                 <Select
@@ -1041,6 +1055,26 @@ export default function AnalyticsPage() {
                 </Select>
               </div>
               <div className="space-y-2">
+                <Label htmlFor="device">Device</Label>
+                <Select
+                  value={selectedDevice}
+                  onValueChange={setSelectedDevice}
+                  disabled={!selectedFloor || selectedFloor === "all"}
+                >
+                  <SelectTrigger id="device">
+                    <SelectValue placeholder="All Devices" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Devices</SelectItem>
+                    {devices.map((device) => (
+                      <SelectItem key={device.id} value={device.id.toString()}>
+                        {device.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
                 <Label htmlFor="date-range">Date Range</Label>
                 <Select
                   value={dateRangePreset}
@@ -1053,6 +1087,7 @@ export default function AnalyticsPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="today">Today</SelectItem>
+                    <SelectItem value="yesterday">Yesterday</SelectItem>
                     <SelectItem value="last7">Last 7 days</SelectItem>
                     <SelectItem value="last30">Last 30 days</SelectItem>
                     <SelectItem value="custom">Custom</SelectItem>
@@ -1069,6 +1104,11 @@ export default function AnalyticsPage() {
                   />
                 </div>
               )}
+            </div>
+            <div className="mt-4 flex justify-end">
+              <Button onClick={handleApplyFilters} disabled={loading}>
+                Apply Filters
+              </Button>
             </div>
           </CardContent>
         </Card>
@@ -1117,6 +1157,8 @@ export default function AnalyticsPage() {
                     const dateLabel =
                       dateRangePreset === "today"
                         ? "today"
+                        : dateRangePreset === "yesterday"
+                        ? "yesterday"
                         : dateRangePreset === "last7"
                         ? "last 7 days"
                         : dateRangePreset === "last30"
@@ -1766,13 +1808,22 @@ export default function AnalyticsPage() {
                           <BarChart
                             data={getRatingDistribution()}
                             layout="vertical"
+                            margin={{ top: 5, right: 30, left: 80, bottom: 5 }}
                           >
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis type="number" />
+                            <CartesianGrid
+                              strokeDasharray="3 3"
+                              stroke="#e5e7eb"
+                            />
+                            <XAxis
+                              type="number"
+                              tick={{ fill: "#6b7280", fontSize: 12 }}
+                              tickFormatter={(value) => value.toLocaleString()}
+                            />
                             <YAxis
-                              dataKey="rating"
+                              dataKey="label"
                               type="category"
-                              width={60}
+                              width={120}
+                              tick={{ fill: "#6b7280", fontSize: 11 }}
                             />
                             <Tooltip
                               formatter={(
@@ -1780,18 +1831,27 @@ export default function AnalyticsPage() {
                                 name: string,
                                 props: any
                               ) => [
-                                `${props.payload.percent}% (${value})`,
+                                `${
+                                  props.payload.percent
+                                }% (${value.toLocaleString()})`,
                                 "Count",
                               ]}
+                              contentStyle={{
+                                backgroundColor: "#fff",
+                                border: "1px solid #e5e7eb",
+                                borderRadius: "6px",
+                                padding: "8px 12px",
+                              }}
                             />
-                            <Bar dataKey="count" fill="#0088FE">
+                            <Bar dataKey="count" radius={[0, 4, 4, 0]}>
                               {getRatingDistribution().map((entry, index) => {
+                                // Colors in reverse order: green (best) to red (worst)
                                 const colors = [
-                                  "#ef4444",
-                                  "#f59e0b",
-                                  "#eab308",
-                                  "#84cc16",
-                                  "#22c55e",
+                                  "#22c55e", // Rating 5 - green
+                                  "#84cc16", // Rating 4 - lime
+                                  "#eab308", // Rating 3 - yellow
+                                  "#f59e0b", // Rating 2 - amber
+                                  "#ef4444", // Rating 1 - red
                                 ];
                                 return (
                                   <Cell
@@ -1803,22 +1863,79 @@ export default function AnalyticsPage() {
                             </Bar>
                           </BarChart>
                         </ResponsiveContainer>
-                        <div className="mt-4 space-y-1">
-                          {getRatingDistribution().map((item) => (
-                            <div
-                              key={item.rating}
-                              className="flex items-center justify-between text-sm"
-                            >
-                              <span>{item.rating}</span>
-                              <span className="text-muted-foreground">
-                                {item.percent}% ({item.count})
-                              </span>
-                            </div>
-                          ))}
+                        <div className="flex items-center gap-4">
+                          {getRatingDistribution().map((item) => {
+                            // Colors in reverse order: green (best) to red (worst)
+                            const colors = [
+                              "#22c55e", // Rating 5 - green
+                              "#84cc16", // Rating 4 - lime
+                              "#eab308", // Rating 3 - yellow
+                              "#f59e0b", // Rating 2 - amber
+                              "#ef4444", // Rating 1 - red
+                            ];
+                            const bgColors = [
+                              "bg-green-50 border-green-200", // Rating 5
+                              "bg-lime-50 border-lime-200", // Rating 4
+                              "bg-yellow-50 border-yellow-200", // Rating 3
+                              "bg-amber-50 border-amber-200", // Rating 2
+                              "bg-red-50 border-red-200", // Rating 1
+                            ];
+                            // Map rating to index: 5->0, 4->1, 3->2, 2->3, 1->4
+                            const index = 5 - item.rating;
+                            const hasEmoji = !!item.emoji;
+                            return (
+                              <div
+                                key={item.rating}
+                                className={`flex-1 flex flex-col items-center gap-2 p-4 rounded-lg ${
+                                  hasEmoji ? `${bgColors[index]} border` : ""
+                                }`}
+                              >
+                                {item.emoji ? (
+                                  <div className="relative w-12 h-12 flex-shrink-0">
+                                    {item.emoji.fileType === "lottie" ? (
+                                      <div className="w-full h-full flex items-center justify-center">
+                                        <span className="text-3xl">🎭</span>
+                                      </div>
+                                    ) : (
+                                      <Image
+                                        src={item.emoji.fileUrl}
+                                        alt={
+                                          item.emoji.name ||
+                                          `Rating ${item.rating}`
+                                        }
+                                        fill
+                                        className="object-contain"
+                                        unoptimized
+                                      />
+                                    )}
+                                  </div>
+                                ) : null}
+                                <div className="text-center">
+                                  <div className="font-medium text-sm text-foreground">
+                                    {item.emoji
+                                      ? item.emoji.name
+                                      : `Rating ${item.rating}`}
+                                  </div>
+                                </div>
+                                <div className="text-center">
+                                  <div
+                                    className="font-semibold text-lg"
+                                    style={{ color: colors[index] }}
+                                  >
+                                    {item.percent}%
+                                  </div>
+                                  <div className="text-xs text-muted-foreground">
+                                    {item.count.toLocaleString()}{" "}
+                                    {item.count === 1 ? "rating" : "ratings"}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       </>
                     ) : (
-                      <div className="h-[300px] flex items-center justify-center text-muted-foreground">
+                      <div className="h-32 flex items-center justify-center text-muted-foreground">
                         No rating data available
                       </div>
                     )}
@@ -1826,91 +1943,167 @@ export default function AnalyticsPage() {
                 </Card>
               </div>
 
-              {/* Location Wise Performance and Sentiment Score */}
+              {/* Location Wise Performance / Device Wise Performance and Sentiment Score */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Location Wise Performance */}
-                <Card className="border border-border lg:col-span-2">
-                  <CardHeader className="border-b border-border">
-                    <CardTitle>Location Wise Performance</CardTitle>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      Daily snapshot by sub-location
-                    </p>
-                  </CardHeader>
-                  <CardContent>
-                    {analyticsData.floorStats &&
-                    selectedHospital &&
-                    selectedHospital !== "all" &&
-                    analyticsData.floorStats.length > 0 ? (
-                      <div className="overflow-x-auto">
-                        <table className="w-full">
-                          <thead>
-                            <tr className="border-b">
-                              <th className="text-left p-2 font-medium">
-                                Sub Location
-                              </th>
-                              <th className="text-right p-2 font-medium">
-                                Avg Rating
-                              </th>
-                              <th className="text-right p-2 font-medium">
-                                Total
-                              </th>
-                              <th className="text-right p-2 font-medium">
-                                Negative %
-                              </th>
-                              <th className="text-right p-2 font-medium">
-                                Alerts
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {analyticsData.floorStats.map((floor) => (
-                              <tr
-                                key={floor.locationId}
-                                className="border-b hover:bg-muted/50 cursor-pointer"
-                                onClick={() =>
-                                  setSelectedFloor(floor.locationId.toString())
-                                }
-                              >
-                                <td className="p-2">{floor.locationName}</td>
-                                <td className="text-right p-2">
-                                  <Badge
-                                    className={getRatingColor(floor.avgRating)}
-                                  >
-                                    {floor.avgRating.toFixed(1)}★
-                                  </Badge>
-                                </td>
-                                <td className="text-right p-2">
-                                  {floor.totalCount.toLocaleString()}
-                                </td>
-                                <td className="text-right p-2">
-                                  <Badge
-                                    className={getNegativePercentColor(
-                                      floor.negativePercent
-                                    )}
-                                  >
-                                    {floor.negativePercent.toFixed(1)}%
-                                  </Badge>
-                                </td>
-                                <td className="text-right p-2">
-                                  {floor.contactLowCount > 0 && (
-                                    <Badge className="bg-red-100 text-red-800 border-red-300">
-                                      {floor.contactLowCount}
-                                    </Badge>
-                                  )}
-                                </td>
+                {/* Location Wise Performance - shown when no sub-location is selected */}
+                {!selectedFloor || selectedFloor === "all" ? (
+                  <Card className="border border-border lg:col-span-2">
+                    <CardHeader className="border-b border-border">
+                      <CardTitle>Location Wise Performance</CardTitle>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        Daily snapshot by sub-location
+                      </p>
+                    </CardHeader>
+                    <CardContent>
+                      {analyticsData.floorStats &&
+                      selectedHospital &&
+                      selectedHospital !== "all" &&
+                      analyticsData.floorStats.length > 0 ? (
+                        <div className="overflow-x-auto">
+                          <table className="w-full">
+                            <thead>
+                              <tr className="border-b">
+                                <th className="text-left p-2 font-medium">
+                                  Sub Location
+                                </th>
+                                <th className="text-right p-2 font-medium">
+                                  Avg Rating
+                                </th>
+                                <th className="text-right p-2 font-medium">
+                                  Total
+                                </th>
+                                <th className="text-right p-2 font-medium">
+                                  Negative %
+                                </th>
+                                <th className="text-right p-2 font-medium">
+                                  Alerts
+                                </th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : (
-                      <div className="text-center py-8 text-muted-foreground">
-                        Select a primary location to view sub-location
-                        performance
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                            </thead>
+                            <tbody>
+                              {analyticsData.floorStats.map((floor) => (
+                                <tr
+                                  key={floor.locationId}
+                                  className="border-b hover:bg-muted/50 cursor-pointer"
+                                  onClick={() =>
+                                    setSelectedFloor(
+                                      floor.locationId.toString()
+                                    )
+                                  }
+                                >
+                                  <td className="p-2">{floor.locationName}</td>
+                                  <td className="text-right p-2">
+                                    <Badge
+                                      className={getRatingColor(
+                                        floor.avgRating
+                                      )}
+                                    >
+                                      {floor.avgRating.toFixed(1)}★
+                                    </Badge>
+                                  </td>
+                                  <td className="text-right p-2">
+                                    {floor.totalCount.toLocaleString()}
+                                  </td>
+                                  <td className="text-right p-2">
+                                    <Badge
+                                      className={getNegativePercentColor(
+                                        floor.negativePercent
+                                      )}
+                                    >
+                                      {floor.negativePercent.toFixed(1)}%
+                                    </Badge>
+                                  </td>
+                                  <td className="text-right p-2">
+                                    {floor.contactLowCount > 0 && (
+                                      <Badge className="bg-red-100 text-red-800 border-red-300">
+                                        {floor.contactLowCount}
+                                      </Badge>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <div className="text-center py-8 text-muted-foreground">
+                          Select a primary location to view sub-location
+                          performance
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                ) : (
+                  /* Device Wise Performance - shown when sub-location is selected */
+                  <Card className="border border-border lg:col-span-2">
+                    <CardHeader className="border-b border-border">
+                      <CardTitle>Device Wise Performance</CardTitle>
+                      <p className="text-sm text-muted-foreground mt-1">
+                        Daily snapshot by device
+                      </p>
+                    </CardHeader>
+                    <CardContent>
+                      {analyticsData.deviceStats &&
+                      analyticsData.deviceStats.length > 0 ? (
+                        <div className="overflow-x-auto">
+                          <table className="w-full">
+                            <thead>
+                              <tr className="border-b">
+                                <th className="text-left p-2 font-medium">
+                                  Device
+                                </th>
+                                <th className="text-right p-2 font-medium">
+                                  Avg Rating
+                                </th>
+                                <th className="text-right p-2 font-medium">
+                                  Total
+                                </th>
+                                <th className="text-right p-2 font-medium">
+                                  Negative %
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {analyticsData.deviceStats.map((device) => (
+                                <tr
+                                  key={device.deviceId}
+                                  className="border-b hover:bg-muted/50"
+                                >
+                                  <td className="p-2">{device.deviceLabel}</td>
+                                  <td className="text-right p-2">
+                                    <Badge
+                                      className={getRatingColor(
+                                        device.avgRating
+                                      )}
+                                    >
+                                      {device.avgRating.toFixed(1)}★
+                                    </Badge>
+                                  </td>
+                                  <td className="text-right p-2">
+                                    {device.totalCount.toLocaleString()}
+                                  </td>
+                                  <td className="text-right p-2">
+                                    <Badge
+                                      className={getNegativePercentColor(
+                                        device.negativePercent
+                                      )}
+                                    >
+                                      {device.negativePercent.toFixed(1)}%
+                                    </Badge>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <div className="text-center py-8 text-muted-foreground">
+                          No device data available for the selected sub-location
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
 
                 {/* Daily Sentiment Score */}
                 <Card className="border border-border">
@@ -1920,8 +2113,85 @@ export default function AnalyticsPage() {
                       Composite metric from ratings
                     </p>
                   </CardHeader>
-                  <CardContent className="flex items-center justify-center py-8">
-                    <SentimentGauge score={calculateSentimentScore()} />
+                  <CardContent className="py-8">
+                    {analyticsData?.overall &&
+                    analyticsData.overall.totalCount > 0 ? (
+                      <div className="flex flex-row items-center justify-center gap-8">
+                        {/* Meter */}
+                        <div className="flex-shrink-0">
+                          <SentimentGauge
+                            score={calculateSentimentScore()}
+                            showValue={false}
+                            type="semicircle"
+                          />
+                        </div>
+
+                        {/* Value Display */}
+                        <div className="flex flex-col items-center justify-center gap-3 pl-6 border-l border-border">
+                          {(() => {
+                            const score = calculateSentimentScore();
+                            const normalizedScore = Math.max(
+                              0,
+                              Math.min(100, score)
+                            );
+                            const getColor = (score: number): string => {
+                              if (score >= 80) return "#22c55e";
+                              if (score >= 60) return "#84cc16";
+                              if (score >= 40) return "#eab308";
+                              if (score >= 20) return "#f59e0b";
+                              return "#ef4444";
+                            };
+                            const label =
+                              normalizedScore >= 80
+                                ? "Excellent"
+                                : normalizedScore >= 60
+                                ? "Good"
+                                : normalizedScore >= 40
+                                ? "Fair"
+                                : normalizedScore >= 20
+                                ? "Poor"
+                                : "Critical";
+                            const color = getColor(normalizedScore);
+                            return (
+                              <>
+                                <div className="flex flex-col items-center gap-1">
+                                  <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                    Sentiment Score
+                                  </div>
+                                  <div
+                                    className="text-6xl font-bold leading-none"
+                                    style={{ color }}
+                                  >
+                                    {normalizedScore.toFixed(0)}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <div
+                                    className="w-3 h-3 rounded-full"
+                                    style={{ backgroundColor: color }}
+                                  />
+                                  <div className="text-lg font-semibold text-foreground">
+                                    {label}
+                                  </div>
+                                </div>
+                              </>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-center py-12">
+                        <div className="text-center">
+                          <p className="text-muted-foreground text-base">
+                            No ratings available
+                          </p>
+                          <p className="text-muted-foreground text-sm mt-2">
+                            Sentiment score will appear once ratings are
+                            collected
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               </div>
@@ -2078,71 +2348,9 @@ export default function AnalyticsPage() {
           </Tabs>
         )}
 
-        {/* Device Stats and Alerts Row */}
+        {/* Alerts Row */}
         {!loading && analyticsData && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Device-Level View */}
-            {selectedFloor &&
-              selectedFloor !== "all" &&
-              analyticsData.deviceStats.length > 0 && (
-                <Card className="border border-border">
-                  <CardHeader className="border-b border-border">
-                    <CardTitle>Device-Level View</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="overflow-x-auto">
-                      <table className="w-full">
-                        <thead>
-                          <tr className="border-b">
-                            <th className="text-left p-2 font-medium">
-                              Device
-                            </th>
-                            <th className="text-right p-2 font-medium">
-                              Avg Rating
-                            </th>
-                            <th className="text-right p-2 font-medium">
-                              Total
-                            </th>
-                            <th className="text-right p-2 font-medium">
-                              Negative %
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {analyticsData.deviceStats.map((device) => (
-                            <tr
-                              key={device.deviceId}
-                              className="border-b hover:bg-muted/50"
-                            >
-                              <td className="p-2">{device.deviceLabel}</td>
-                              <td className="text-right p-2">
-                                <Badge
-                                  className={getRatingColor(device.avgRating)}
-                                >
-                                  {device.avgRating.toFixed(1)}★
-                                </Badge>
-                              </td>
-                              <td className="text-right p-2">
-                                {device.totalCount.toLocaleString()}
-                              </td>
-                              <td className="text-right p-2">
-                                <Badge
-                                  className={getNegativePercentColor(
-                                    device.negativePercent
-                                  )}
-                                >
-                                  {device.negativePercent.toFixed(1)}%
-                                </Badge>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
             {/* Alerts / Action List */}
             <Card className="border border-border">
               <CardHeader className="border-b border-border">

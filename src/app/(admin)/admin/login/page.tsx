@@ -31,7 +31,7 @@ export default function LoginPage() {
       if (userRole === "super_admin") {
         router.push("/admin/super-admin/dashboard");
       } else {
-        router.push("/admin/dashboard");
+        router.push("/admin/analytics");
       }
     }
   }, [status, session, router]);

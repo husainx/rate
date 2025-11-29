@@ -34,6 +34,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import Image from "next/image";
+import { useNotification } from "@/components/providers/notification-context";
 
 interface ProfileData {
   id: number;
@@ -53,6 +54,7 @@ export function ProfileModal({ open, onOpenChange }: ProfileModalProps) {
   const { data: session } = useSession();
   const theme = useThemeStore((state) => state.theme);
   const setTheme = useThemeStore((state) => state.setTheme);
+  const { showError, showSuccess } = useNotification();
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -119,11 +121,11 @@ export function ProfileModal({ open, onOpenChange }: ProfileModalProps) {
         setProfile(data);
       } else {
         const error = await res.json();
-        alert(error.error || "Failed to update name");
+        showError(error.error || "Failed to update name");
       }
     } catch (error) {
       console.error("Failed to update name:", error);
-      alert("Failed to update name");
+      showError("Failed to update name");
     } finally {
       setSaving(false);
     }
@@ -150,11 +152,11 @@ export function ProfileModal({ open, onOpenChange }: ProfileModalProps) {
         );
       } else {
         const error = await res.json();
-        alert(error.error || "Failed to upload image");
+        showError(error.error || "Failed to upload image");
       }
     } catch (error) {
       console.error("Failed to upload image:", error);
-      alert("Failed to upload image");
+      showError("Failed to upload image");
     } finally {
       setUploading(false);
       if (fileInputRef.current) {
@@ -205,7 +207,7 @@ export function ProfileModal({ open, onOpenChange }: ProfileModalProps) {
         setConfirmPassword("");
         setShowPasswordSection(false);
         setPasswordError("");
-        alert("Password updated successfully");
+        showSuccess("Password updated successfully");
       } else {
         const error = await res.json();
         setPasswordError(error.error || "Failed to update password");

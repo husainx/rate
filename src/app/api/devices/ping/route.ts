@@ -3,41 +3,11 @@ import { db } from "@/lib/db";
 import { devices, locations } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { eq, inArray } from "drizzle-orm";
+import { getSelectedVendorId } from "@/lib/api/vendor-access";
 
 // Optimize for Vercel serverless
 export const runtime = "nodejs";
 export const maxDuration = 10; // Kiosk routes should be fast
-
-// Helper function to get and validate selected vendor ID from session
-async function getSelectedVendorId(session: any): Promise<{ vendorId: number | null; error?: string }> {
-  const isSuperAdmin = session.user.role === "super_admin";
-  const isVendorAdmin = session.user.role === "vendor_admin";
-  const isUser = session.user.role === "user";
-
-  let selectedVendorId: number | null = null;
-
-  if (session.user.selectedVendorId) {
-    selectedVendorId = parseInt(session.user.selectedVendorId);
-  } else if (session.user.vendorId) {
-    selectedVendorId = parseInt(session.user.vendorId);
-  }
-
-  if (!selectedVendorId) {
-    return { vendorId: null, error: "No vendor selected. Please select a vendor first." };
-  }
-
-  if (isSuperAdmin) {
-    return { vendorId: selectedVendorId };
-  } else if (isVendorAdmin || isUser) {
-    if (session.user.vendorId && parseInt(session.user.vendorId) === selectedVendorId) {
-      return { vendorId: selectedVendorId };
-    } else {
-      return { vendorId: null, error: "Access denied to this vendor" };
-    }
-  } else {
-    return { vendorId: null, error: "Invalid user role" };
-  }
-}
 
 // POST - Request ping for all devices (admin triggers ping)
 export async function POST(req: Request) {
