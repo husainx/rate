@@ -39,13 +39,26 @@ export const locationTypesRoutes = new Elysia({ prefix: "/location-types" })
   })
   .post("/", async ({ session, body }) => {
     const authSession = requireAuth(session);
-    const { vendorId, error } = await getSelectedVendorId(authSession);
+    const isSuperAdmin = authSession.user.role === "super_admin";
+    let vendorId: number | null = null;
 
-    if (error) {
-      throw new Error(error);
-    }
-    if (!vendorId) {
-      throw new Error("No vendor selected. Please select a vendor first.");
+    if (isSuperAdmin) {
+      if (body.vendorId) {
+        vendorId = body.vendorId;
+      } else if (authSession.user.selectedVendorId) {
+        vendorId = parseInt(authSession.user.selectedVendorId);
+      } else {
+        throw new Error("vendorId is required for super admin");
+      }
+    } else {
+      const vendorResult = await getSelectedVendorId(authSession);
+      if (vendorResult.error) {
+        throw new Error(vendorResult.error);
+      }
+      vendorId = vendorResult.vendorId;
+      if (!vendorId) {
+        throw new Error("No vendor selected. Please select a vendor first.");
+      }
     }
 
     try {
@@ -66,10 +79,12 @@ export const locationTypesRoutes = new Elysia({ prefix: "/location-types" })
   }, {
     body: t.Object({
       name: t.String({ minLength: 1, maxLength: 40 }),
+      vendorId: t.Optional(t.Number()),
     }),
   })
   .put("/", async ({ session, body }) => {
     const authSession = requireAuth(session);
+    const isSuperAdmin = authSession.user.role === "super_admin";
     const { id, ...updates } = body;
 
     const existingType = await db.query.locationTypes.findFirst({
@@ -79,13 +94,15 @@ export const locationTypesRoutes = new Elysia({ prefix: "/location-types" })
       throw new Error("Location type not found");
     }
 
-    const { vendorId: selectedVendorId, error } = await getSelectedVendorId(authSession);
-    if (error) {
-      throw new Error(error);
-    }
+    if (!isSuperAdmin) {
+      const { vendorId: selectedVendorId, error } = await getSelectedVendorId(authSession);
+      if (error) {
+        throw new Error(error);
+      }
 
-    if (existingType.vendorId !== selectedVendorId) {
-      throw new Error("Location type does not belong to the selected vendor");
+      if (existingType.vendorId !== selectedVendorId) {
+        throw new Error("Location type does not belong to the selected vendor");
+      }
     }
 
     try {
@@ -109,6 +126,7 @@ export const locationTypesRoutes = new Elysia({ prefix: "/location-types" })
   })
   .delete("/", async ({ session, query }) => {
     const authSession = requireAuth(session);
+    const isSuperAdmin = authSession.user.role === "super_admin";
     const id = query.id ? parseInt(query.id) : null;
 
     if (!id || isNaN(id)) {
@@ -122,13 +140,15 @@ export const locationTypesRoutes = new Elysia({ prefix: "/location-types" })
       throw new Error("Location type not found");
     }
 
-    const { vendorId: selectedVendorId, error } = await getSelectedVendorId(authSession);
-    if (error) {
-      throw new Error(error);
-    }
+    if (!isSuperAdmin) {
+      const { vendorId: selectedVendorId, error } = await getSelectedVendorId(authSession);
+      if (error) {
+        throw new Error(error);
+      }
 
-    if (existingType.vendorId !== selectedVendorId) {
-      throw new Error("Location type does not belong to the selected vendor");
+      if (existingType.vendorId !== selectedVendorId) {
+        throw new Error("Location type does not belong to the selected vendor");
+      }
     }
 
     try {

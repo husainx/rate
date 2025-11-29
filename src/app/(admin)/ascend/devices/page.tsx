@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { adminPath } from "@/lib/config/admin-path";
 import {
   Plus,
   QrCode,
@@ -459,7 +460,7 @@ export default function DevicesPage() {
                               asChild
                               className="border-border"
                             >
-                              <Link href={`/admin/devices/edit/${device.id}`}>
+                              <Link href={adminPath(`/devices/edit/${device.id}`)}>
                                 <Edit className="h-4 w-4 mr-2" />
                                 Edit
                               </Link>

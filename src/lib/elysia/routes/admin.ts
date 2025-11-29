@@ -137,6 +137,73 @@ export const adminRoutes = new Elysia({ prefix: "/admin" })
 
         return allUsers;
       })
+      .post("/users", async ({ session, body }) => {
+        const authSession = requireAuth(session);
+        if (authSession.user.role !== "super_admin") {
+          throw new Error("Forbidden");
+        }
+
+        const hashedPassword = await bcrypt.hash(body.password, 10);
+
+        // Create user with optional vendorId
+        const userData: any = {
+          email: body.email,
+          password: hashedPassword,
+          name: body.name || null,
+          role: body.role || "user",
+        };
+
+        if (body.vendorId !== undefined) {
+          userData.vendorId = body.vendorId;
+        }
+
+        const [user] = await db.insert(users).values(userData).returning();
+
+        // Add to userVendors if vendorRoles are provided
+        if (body.vendorRoles && Array.isArray(body.vendorRoles) && body.vendorRoles.length > 0) {
+          await db.insert(userVendors).values(
+            body.vendorRoles.map((vr: any) => ({
+              userId: user.id,
+              vendorId: vr.vendorId,
+              role: vr.role,
+            }))
+          );
+        } else if (body.vendorId) {
+          // If vendorId is provided but no vendorRoles, create a default association
+          await db.insert(userVendors).values({
+            userId: user.id,
+            vendorId: body.vendorId,
+            role: body.role === "vendor_admin" ? "vendor_admin" : "user",
+          });
+        }
+
+        // Fetch created user with relations
+        const createdUser = await db.query.users.findFirst({
+          where: eq(users.id, user.id),
+          with: {
+            vendor: true,
+            userVendors: {
+              with: {
+                vendor: true,
+              },
+            },
+          },
+        });
+
+        return createdUser;
+      }, {
+        body: t.Object({
+          name: t.Optional(t.String({ minLength: 1, maxLength: 120 })),
+          email: t.String({ format: "email" }),
+          password: t.String({ minLength: 8 }),
+          role: t.Optional(t.Union([t.Literal("super_admin"), t.Literal("vendor_admin"), t.Literal("user")])),
+          vendorId: t.Optional(t.Nullable(t.Number())),
+          vendorRoles: t.Optional(t.Array(t.Object({
+            vendorId: t.Number(),
+            role: t.Union([t.Literal("vendor_admin"), t.Literal("user")]),
+          }))),
+        }),
+      })
       .put("/users", async ({ session, body }) => {
         const authSession = requireAuth(session);
         if (authSession.user.role !== "super_admin") {

@@ -1,7 +1,7 @@
 import { Elysia, t } from "elysia";
 import { db } from "@/lib/db";
-import { emojiItems, emojiCollections } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { emojiItems, emojiCollections, vendors, userVendors } from "@/lib/db/schema";
+import { eq, isNull, or } from "drizzle-orm";
 import { writeFile, mkdir, readdir, unlink, stat } from "fs/promises";
 import { join } from "path";
 import { existsSync } from "fs";
@@ -361,4 +361,193 @@ export const legacyRoutes = new Elysia()
       console.error("Error listing vendor logos:", error);
       throw error;
     }
+  })
+  // Legacy route: /api/emoji-collections -> forwards to /api/emoji/collections
+  .get("/emoji-collections", async ({ session }) => {
+    const authSession = requireAuth(session);
+
+    if (authSession.user.role === "super_admin") {
+      const collections = await db.query.emojiCollections.findMany({
+        with: {
+          vendor: {
+            columns: {
+              id: true,
+              name: true,
+              slug: true,
+            },
+          },
+          items: {
+            orderBy: (items: any, { asc }: any) => [asc(items.order)],
+            columns: {
+              id: true,
+              name: true,
+              fileUrl: true,
+              fileType: true,
+              order: true,
+              collectionId: true,
+              createdAt: true,
+            },
+          },
+        },
+        orderBy: (collections, { asc }) => [asc(collections.name)],
+      });
+      return collections;
+    } else {
+      const userId = parseInt(authSession.user.id || "0");
+      const userVendorAssociations = await db.query.userVendors.findMany({
+        where: eq(userVendors.userId, userId),
+        with: {
+          vendor: true,
+        },
+      });
+
+      const vendorIds = userVendorAssociations.map((uv) => uv.vendorId);
+      if (authSession.user.vendorId) {
+        vendorIds.push(parseInt(authSession.user.vendorId));
+      }
+
+      const collections = await db.query.emojiCollections.findMany({
+        where: or(
+          isNull(emojiCollections.vendorId),
+          ...(vendorIds.length > 0
+            ? vendorIds.map((vid) => eq(emojiCollections.vendorId, vid))
+            : [])
+        ),
+        with: {
+          vendor: {
+            columns: {
+              id: true,
+              name: true,
+              slug: true,
+            },
+          },
+          items: {
+            orderBy: (items: any, { asc }: any) => [asc(items.order)],
+            columns: {
+              id: true,
+              name: true,
+              fileUrl: true,
+              fileType: true,
+              order: true,
+              collectionId: true,
+              createdAt: true,
+            },
+          },
+        },
+        orderBy: (collections, { asc }) => [asc(collections.name)],
+      });
+      return collections;
+    }
+  })
+  .post("/emoji-collections", async ({ session, body }) => {
+    const authSession = requireAuth(session);
+    if (authSession.user.role !== "super_admin") {
+      throw new Error("Only super admins can create emoji collections");
+    }
+
+    const vendorId: number | null = body.vendorId ?? null;
+
+    if (vendorId) {
+      const vendor = await db.query.vendors.findFirst({
+        where: eq(vendors.id, vendorId),
+      });
+      if (!vendor) {
+        throw new Error("Vendor not found");
+      }
+    }
+
+    const [collection] = await db
+      .insert(emojiCollections)
+      .values({
+        name: body.name,
+        description: body.description || null,
+        vendorId,
+      })
+      .returning();
+
+    return collection;
+  }, {
+    body: t.Object({
+      name: t.String({ minLength: 1, maxLength: 120 }),
+      description: t.Optional(t.Nullable(t.String())),
+      vendorId: t.Optional(t.Nullable(t.Number())),
+    }),
+  })
+  .put("/emoji-collections", async ({ session, body }) => {
+    const authSession = requireAuth(session);
+    if (authSession.user.role !== "super_admin") {
+      throw new Error("Only super admins can update emoji collections");
+    }
+
+    const { id, ...updates } = body;
+
+    const collection = await db.query.emojiCollections.findFirst({
+      where: eq(emojiCollections.id, id),
+    });
+
+    if (!collection) {
+      throw new Error("Collection not found");
+    }
+
+    const [updated] = await db
+      .update(emojiCollections)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(emojiCollections.id, id))
+      .returning();
+
+    return updated;
+  }, {
+    body: t.Object({
+      id: t.Number(),
+      name: t.Optional(t.String({ minLength: 1, maxLength: 120 })),
+      description: t.Optional(t.Nullable(t.String())),
+    }),
+  })
+  .delete("/emoji-collections", async ({ session, query }) => {
+    const authSession = requireAuth(session);
+    if (authSession.user.role !== "super_admin") {
+      throw new Error("Only super admins can delete emoji collections");
+    }
+
+    const id = query.id ? parseInt(query.id) : null;
+    if (!id || isNaN(id)) {
+      throw new Error("Invalid collection ID");
+    }
+
+    const collection = await db.query.emojiCollections.findFirst({
+      where: eq(emojiCollections.id, id),
+      with: {
+        items: true,
+      },
+    });
+
+    if (!collection) {
+      throw new Error("Collection not found");
+    }
+
+    // Delete associated emoji files
+    for (const item of collection.items) {
+      try {
+        const filePath = join(process.cwd(), "public", item.fileUrl);
+        if (existsSync(filePath)) {
+          await unlink(filePath);
+        }
+      } catch (error) {
+        console.error(`Error deleting file ${item.fileUrl}:`, error);
+      }
+    }
+
+    await db
+      .delete(emojiItems)
+      .where(eq(emojiItems.collectionId, id));
+
+    await db
+      .delete(emojiCollections)
+      .where(eq(emojiCollections.id, id));
+
+    return { success: true };
+  }, {
+    query: t.Object({
+      id: t.String(),
+    }),
   });

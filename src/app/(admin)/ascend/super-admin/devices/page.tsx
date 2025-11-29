@@ -31,6 +31,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { adminPath } from "@/lib/config/admin-path";
 import {
   QrCode,
   Power,
@@ -44,7 +45,6 @@ import {
 import Link from "next/link";
 import { useVendor } from "@/components/providers/vendor-context";
 import { isDeviceOnline } from "@/lib/utils";
-import { adminPath } from "@/lib/config/admin-path";
 
 interface Device {
   id: number;
@@ -516,7 +516,7 @@ export default function SuperAdminDevicesPage() {
                                 asChild
                                 className="border-border"
                               >
-                                <Link href={`/admin/devices/edit/${device.id}`}>
+                                <Link href={adminPath(`/devices/edit/${device.id}`)}>
                                   <Edit className="h-4 w-4 mr-2" />
                                   Edit
                                 </Link>

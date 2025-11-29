@@ -68,6 +68,7 @@ export const devicesRoutes = new Elysia({ prefix: "/devices" })
   // POST /api/devices - Create new device
   .post("/", async ({ session, body }) => {
     const authSession = requireAuth(session);
+    const isSuperAdmin = authSession.user.role === "super_admin";
 
     const createDeviceSchema = {
       locationId: t.Number(),
@@ -82,13 +83,21 @@ export const devicesRoutes = new Elysia({ prefix: "/devices" })
       throw new Error("Location not found");
     }
 
-    const { vendorId: selectedVendorId, error: vendorError } = await getSelectedVendorId(authSession);
-    if (vendorError) {
-      throw new Error(vendorError);
-    }
+    let selectedVendorId: number | null = null;
 
-    if (location.vendorId !== selectedVendorId) {
-      throw new Error("Location does not belong to the selected vendor");
+    if (isSuperAdmin) {
+      // For super admin, use the location's vendorId
+      selectedVendorId = location.vendorId;
+    } else {
+      const vendorResult = await getSelectedVendorId(authSession);
+      if (vendorResult.error) {
+        throw new Error(vendorResult.error);
+      }
+      selectedVendorId = vendorResult.vendorId;
+
+      if (location.vendorId !== selectedVendorId) {
+        throw new Error("Location does not belong to the selected vendor");
+      }
     }
 
     if (location.parentId === null) {

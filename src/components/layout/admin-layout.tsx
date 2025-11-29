@@ -15,6 +15,7 @@ import {
 import { useVendor } from "@/components/providers/vendor-context";
 import { ProfileModal } from "@/components/layout/profile-modal";
 import { adminPath } from "@/lib/config/admin-path";
+import { useTheme } from "@/components/providers/theme-provider";
 import Image from "next/image";
 import {
   LayoutDashboard,
@@ -79,6 +80,7 @@ const vendorAdminNavigation = [
 export function AdminLayout({ children }: AdminLayoutProps) {
   const { data: session } = useSession();
   const pathname = usePathname();
+  const { resolvedTheme } = useTheme();
   const {
     selectedVendor,
     setSelectedVendor,
@@ -111,6 +113,12 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                 alt={selectedVendor.name || "Vendor logo"}
                 fill
                 className="object-contain p-2"
+                style={{
+                  filter:
+                    resolvedTheme === "dark"
+                      ? "brightness(0) invert(1)"
+                      : "none",
+                }}
               />
             </div>
           ) : (

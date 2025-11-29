@@ -172,12 +172,13 @@ export const vendorsRoutes = new Elysia({ prefix: "/vendors" })
 
     return [];
   })
-  .post("/", async ({ session, body, request }) => {
+  .post("/", async ({ session, request }) => {
     const authSession = requireAuth(session);
 
     // Check if this is a file upload (FormData) or JSON (vendor creation)
     const contentType = request.headers.get("content-type") || "";
 
+    // Handle FormData (logo upload)
     if (contentType.includes("multipart/form-data")) {
       // Handle logo upload
       try {
@@ -280,13 +281,36 @@ export const vendorsRoutes = new Elysia({ prefix: "/vendors" })
         throw error;
       }
     } else {
-      // Handle vendor creation
+      // Handle vendor creation (JSON)
       if (authSession.user.role !== "super_admin") {
         throw new Error("Forbidden");
       }
 
-      if (!body) {
+      // Parse JSON body manually
+      let body: any;
+      try {
+        body = await request.json();
+      } catch (error) {
+        throw new Error("Invalid JSON in request body");
+      }
+
+      // Validate JSON body structure
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
         throw new Error("Request body is required");
+      }
+
+      // Validate required fields
+      if (!body.name || typeof body.name !== "string" || body.name.trim().length === 0) {
+        throw new Error("Vendor name is required");
+      }
+      if (!body.slug || typeof body.slug !== "string" || body.slug.trim().length === 0) {
+        throw new Error("Vendor slug is required");
+      }
+      if (body.name.length > 120) {
+        throw new Error("Vendor name must be 120 characters or less");
+      }
+      if (body.slug.length > 120) {
+        throw new Error("Vendor slug must be 120 characters or less");
       }
 
       try {
@@ -375,17 +399,6 @@ export const vendorsRoutes = new Elysia({ prefix: "/vendors" })
         throw error;
       }
     }
-  }, {
-    // Body validation only applies to JSON requests
-    // FormData requests are handled manually via request.formData()
-    body: t.Optional(t.Object({
-      name: t.String({ minLength: 1, maxLength: 120 }),
-      slug: t.String({ minLength: 1, maxLength: 120 }),
-      maxLocations: t.Optional(t.Nullable(t.Number())),
-      maxDevices: t.Optional(t.Nullable(t.Number())),
-      userOption: t.Optional(t.Union([t.Literal("new"), t.Literal("existing")])),
-      existingUserId: t.Optional(t.Number()),
-    })),
   })
   .put("/", async ({ session, body }) => {
     const authSession = requireAuth(session);

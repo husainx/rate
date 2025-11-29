@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { LottieAnimation } from "@/components/ui/lottie-animation";
 import { motion, AnimatePresence } from "framer-motion";
+import { useTheme } from "@/components/providers/theme-provider";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +26,7 @@ const STORAGE_KEY = "deviceToken";
 
 export default function KioskPage() {
   const router = useRouter();
+  const { resolvedTheme } = useTheme();
   const [deviceToken, setDeviceToken] = useState<string | null>(null);
   const [score, setScore] = useState<number | null>(null);
   const [showFeedback, setShowFeedback] = useState(false);
@@ -591,6 +593,12 @@ export default function KioskPage() {
                       alt="Vendor logo"
                       fill
                       className="object-contain p-2"
+                      style={{
+                        filter:
+                          resolvedTheme === "dark"
+                            ? "brightness(0) invert(1)"
+                            : "none",
+                      }}
                       priority
                     />
                   </div>

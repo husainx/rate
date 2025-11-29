@@ -2,12 +2,21 @@
  * Admin path configuration for security
  *
  * By default, uses '/ascend' instead of '/admin' for better security.
- * Can be overridden via ADMIN_BASE_PATH environment variable.
+ * Can be overridden via NEXT_PUBLIC_ADMIN_BASE_PATH environment variable.
  *
- * Example: ADMIN_BASE_PATH=/dashboard-xyz123
+ * Note: Uses NEXT_PUBLIC_ prefix so it's available in both client and server components.
+ * For server-side only, you can also use ADMIN_BASE_PATH, but NEXT_PUBLIC_ADMIN_BASE_PATH
+ * is recommended for consistency.
+ *
+ * Example: NEXT_PUBLIC_ADMIN_BASE_PATH=/dashboard-xyz123
  */
 
-export const ADMIN_BASE_PATH = process.env.ADMIN_BASE_PATH || "/ascend";
+// Use NEXT_PUBLIC_ prefix so it works in both client and server components
+// In Next.js, env vars are replaced at build time, so we need NEXT_PUBLIC_ for client access
+export const ADMIN_BASE_PATH =
+  process.env.NEXT_PUBLIC_ADMIN_BASE_PATH ||
+  (typeof window === 'undefined' ? process.env.ADMIN_BASE_PATH : null) ||
+  "/ascend";
 
 /**
  * Helper function to build admin paths

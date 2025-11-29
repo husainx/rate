@@ -44,6 +44,27 @@ const elysiaApp = app
 // Export for use by other route files that need to forward to Elysia
 export { elysiaApp };
 
+// Helper to create a Request with proper duplex option when body exists
+function createRequestWithBody(url: URL, req: Request): Request {
+  const requestInit: RequestInit & { duplex?: 'half' } = {
+    method: req.method,
+    headers: req.headers,
+    // @ts-ignore - Next.js Request may have additional properties
+    signal: req.signal,
+    // @ts-ignore
+    redirect: req.redirect,
+  };
+
+  // Add body and duplex option if body exists
+  // duplex is required by Fetch API when body is a ReadableStream
+  if (req.body !== null) {
+    requestInit.body = req.body;
+    requestInit.duplex = 'half';
+  }
+
+  return new Request(url, requestInit);
+}
+
 // Helper to modify request URL to remove /api prefix for Elysia
 export function modifyRequestForElysia(req: Request): Request {
   const url = new URL(req.url);
@@ -51,17 +72,11 @@ export function modifyRequestForElysia(req: Request): Request {
   const pathname = url.pathname.replace(/^\/api/, '') || '/';
   const newUrl = new URL(pathname + url.search, url.origin);
 
-  // Create new request with modified URL
-  return new Request(newUrl, {
-    method: req.method,
-    headers: req.headers,
-    body: req.body,
-    // @ts-ignore - Next.js Request may have additional properties
-    signal: req.signal,
-    // @ts-ignore
-    redirect: req.redirect,
-  });
+  return createRequestWithBody(newUrl, req);
 }
+
+// Export helper for use in other route files
+export { createRequestWithBody };
 
 // Export handlers for Next.js
 export async function GET(req: Request) {

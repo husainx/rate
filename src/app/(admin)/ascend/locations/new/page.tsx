@@ -27,6 +27,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { adminPath } from "@/lib/config/admin-path";
 
 interface Location {
   id: number;
@@ -172,7 +173,7 @@ export default function NewLocationPage() {
     <AdminLayout>
       <PageHeader
         title="New Location"
-        backHref="/admin/locations"
+        backHref={adminPath("/locations")}
         backLabel="Back to Locations"
       />
       <div className="px-6 py-6">
@@ -330,7 +331,7 @@ export default function NewLocationPage() {
                   asChild
                   className="flex-1"
                 >
-                  <Link href="/admin/locations">Cancel</Link>
+                  <Link href={adminPath("/locations")}>Cancel</Link>
                 </Button>
                 <Button type="submit" disabled={loading} className="flex-1">
                   {loading ? "Creating..." : "Create Location"}

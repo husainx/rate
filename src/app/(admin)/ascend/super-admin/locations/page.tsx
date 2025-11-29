@@ -160,7 +160,7 @@ export default function SuperAdminLocationsPage() {
           </TableCell>
           <TableCell className="text-right">
             <Button variant="outline" size="sm" asChild className="border-border">
-              <Link href={`/admin/locations/edit/${location.id}`}>
+              <Link href={adminPath(`/locations/edit/${location.id}`)}>
                 <Edit className="h-4 w-4 mr-2" />
                 Edit
               </Link>

@@ -24,6 +24,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plus, Edit, ChevronRight, ChevronDown } from "lucide-react";
+import { adminPath } from "@/lib/config/admin-path";
 
 interface Location {
   id: number;
@@ -204,7 +205,7 @@ export default function LocationsPage() {
           </TableCell>
           <TableCell className="text-right">
             <Button variant="outline" size="sm" asChild className="border-border">
-              <Link href={`/admin/locations/edit/${location.id}`}>
+              <Link href={adminPath(`/locations/edit/${location.id}`)}>
                 <Edit className="h-4 w-4 mr-2" />
                 Edit
               </Link>
