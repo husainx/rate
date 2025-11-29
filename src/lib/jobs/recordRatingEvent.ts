@@ -25,8 +25,9 @@ export async function recordRatingEvent({
   const hour = new Date(createdAt);
   hour.setMinutes(0, 0, 0); // bucket to hour
 
-  const day = new Date(createdAt);
-  day.setHours(0, 0, 0, 0); // bucket to day
+  const dayDate = new Date(createdAt);
+  dayDate.setHours(0, 0, 0, 0); // bucket to day
+  const day = dayDate.toISOString().split('T')[0]; // Convert to YYYY-MM-DD string
 
   const c = [0, 0, 0, 0, 0];
   c[score - 1] = 1; // set correct count index
