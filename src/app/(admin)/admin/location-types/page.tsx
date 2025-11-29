@@ -254,7 +254,7 @@ export default function LocationTypesPage() {
     <AdminLayout>
       <PageHeader
         title="Location Types"
-        backHref="/admin/dashboard"
+        backHref="/admin/analytics"
         backLabel="Back to Dashboard"
         action={
           <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>

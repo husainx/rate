@@ -21,7 +21,6 @@ import {
   Star,
   LogOut,
   Tag,
-  FileText,
   Building2,
   Users,
   User,
@@ -49,15 +48,13 @@ const superAdminNavigation = [
 ];
 
 const vendorAdminNavigation = [
-  { name: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
-  { name: "Analytics", href: "/admin/analytics", icon: BarChart3 },
+  { name: "Dashboard", href: "/admin/analytics", icon: LayoutDashboard },
   { name: "Users", href: "/admin/users", icon: Users },
   { name: "Devices", href: "/admin/devices", icon: Smartphone },
   { name: "Locations", href: "/admin/locations", icon: MapPin },
   { name: "Location Types", href: "/admin/location-types", icon: Tag },
   { name: "Device Profiles", href: "/admin/device-profiles", icon: Palette },
   { name: "Ratings", href: "/admin/ratings", icon: Star },
-  { name: "Reports", href: "/admin/reports", icon: FileText },
   { name: "Settings", href: "/admin/settings", icon: Settings },
 ];
 
@@ -77,7 +74,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     : vendorAdminNavigation;
   const dashboardHref = isSuperAdmin
     ? "/admin/super-admin/dashboard"
-    : "/admin/dashboard";
+    : "/admin/analytics";
 
   // Show vendor selector if user has multiple vendors (and not super admin)
   const showVendorSelector =

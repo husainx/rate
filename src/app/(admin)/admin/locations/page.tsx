@@ -224,7 +224,7 @@ export default function LocationsPage() {
     <AdminLayout>
       <PageHeader
         title="Locations"
-        backHref="/admin/dashboard"
+        backHref="/admin/analytics"
         backLabel="Dashboard"
         action={
           <Button asChild>

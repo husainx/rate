@@ -66,7 +66,7 @@ export default auth((req) => {
     if (userRole === "super_admin") {
       return NextResponse.redirect(new URL("/admin/super-admin/dashboard", nextUrl));
     } else {
-      return NextResponse.redirect(new URL("/admin/dashboard", nextUrl));
+      return NextResponse.redirect(new URL("/admin/analytics", nextUrl));
     }
   }
 
@@ -80,7 +80,7 @@ export default auth((req) => {
     if (userRole === "super_admin") {
       return NextResponse.redirect(new URL("/admin/super-admin/dashboard", nextUrl));
     } else {
-      return NextResponse.redirect(new URL("/admin/dashboard", nextUrl));
+      return NextResponse.redirect(new URL("/admin/analytics", nextUrl));
     }
   }
 

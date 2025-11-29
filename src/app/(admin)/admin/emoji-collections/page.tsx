@@ -91,7 +91,7 @@ export default function EmojiCollectionsPage() {
       router.push("/admin/login");
     }
     if (status === "authenticated" && session?.user?.role !== "super_admin") {
-      router.push("/admin/dashboard");
+      router.push("/admin/analytics");
     }
   }, [session, status, router]);
 
@@ -319,7 +319,7 @@ export default function EmojiCollectionsPage() {
     <AdminLayout>
       <PageHeader
         title="Emoji Collections"
-        backHref="/admin/dashboard"
+        backHref="/admin/analytics"
         backLabel="Back to Dashboard"
         action={
           <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>

@@ -46,8 +46,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { SentimentGauge } from "@/components/charts/sentiment-gauge";
 import { DayOfWeekHeatmap } from "@/components/charts/day-of-week-heatmap";
 import { format } from "date-fns";
-import { motion, AnimatePresence } from "framer-motion";
-import { CheckCircle2, XCircle, X } from "lucide-react";
+import { useNotification } from "@/components/providers/notification-context";
 
 interface Location {
   id: number;
@@ -354,6 +353,7 @@ function HeatmapVisualization({
 export default function AnalyticsPage() {
   const { selectedVendor } = useVendor();
   const { data: session } = useSession();
+  const { showSuccess, showError } = useNotification();
   const [analyticsData, setAnalyticsData] = useState<AnalyticsData | null>(
     null
   );
@@ -368,11 +368,6 @@ export default function AnalyticsPage() {
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
   const [refreshingStats, setRefreshingStats] = useState(false);
   const [activeTab, setActiveTab] = useState<"hourly" | "daily">("hourly");
-  const [refreshNotification, setRefreshNotification] = useState<{
-    type: "success" | "error";
-    message: string;
-    details?: string[];
-  } | null>(null);
   const lastFetchedVendorRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -867,16 +862,7 @@ export default function AnalyticsPage() {
         await fetchAlerts();
 
         // Show success notification
-        setRefreshNotification({
-          type: "success",
-          message: "Successfully refreshed stats",
-          details: ["Analytics data updated"],
-        });
-
-        // Auto-dismiss after 5 seconds
-        setTimeout(() => {
-          setRefreshNotification(null);
-        }, 5000);
+        showSuccess("Successfully refreshed stats", ["Analytics data updated"]);
       } else {
         const errors = [];
         if (!dailyData.success)
@@ -887,16 +873,9 @@ export default function AnalyticsPage() {
       }
     } catch (error) {
       console.error("Error refreshing stats:", error);
-      setRefreshNotification({
-        type: "error",
-        message: "Failed to refresh stats",
-        details: [error instanceof Error ? error.message : "Unknown error"],
-      });
-
-      // Auto-dismiss after 7 seconds for errors
-      setTimeout(() => {
-        setRefreshNotification(null);
-      }, 7000);
+      showError("Failed to refresh stats", [
+        error instanceof Error ? error.message : "Unknown error",
+      ]);
     } finally {
       setRefreshingStats(false);
       setLoading(false);
@@ -910,90 +889,22 @@ export default function AnalyticsPage() {
         {/* Global Controls */}
         <Card className="border border-border">
           <CardHeader className="border-b border-border">
-            <div className="flex items-center justify-between relative">
+            <div className="flex items-center justify-between">
               <CardTitle>Filters</CardTitle>
-              <div className="relative">
-                <Button
-                  onClick={handleRefreshStats}
-                  disabled={refreshingStats}
-                  variant="outline"
-                  size="sm"
-                  className="border-border"
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 mr-2 ${
-                      refreshingStats ? "animate-spin" : ""
-                    }`}
-                  />
-                  {refreshingStats ? "Refreshing..." : "Refresh Stats"}
-                </Button>
-
-                {/* Glass-style Notification */}
-                <AnimatePresence>
-                  {refreshNotification && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 20, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                      transition={{ duration: 0.2 }}
-                      className="fixed right-6 bottom-6 z-50 min-w-[320px] max-w-[400px]"
-                    >
-                      <div
-                        className={`
-                          backdrop-blur-md bg-background/80 border rounded-lg shadow-xl
-                          ${
-                            refreshNotification.type === "success"
-                              ? "border-green-500/50 bg-green-50/80 dark:bg-green-950/30"
-                              : "border-red-500/50 bg-red-50/80 dark:bg-red-950/30"
-                          }
-                        `}
-                      >
-                        <div className="p-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-start gap-3 flex-1">
-                              {refreshNotification.type === "success" ? (
-                                <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
-                              ) : (
-                                <XCircle className="h-5 w-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
-                              )}
-                              <div className="flex-1 min-w-0">
-                                <div className="font-semibold text-sm mb-1">
-                                  {refreshNotification.message}
-                                </div>
-                                {refreshNotification.details &&
-                                  refreshNotification.details.length > 0 && (
-                                    <ul className="text-xs text-muted-foreground space-y-1 mt-2">
-                                      {refreshNotification.details.map(
-                                        (detail, idx) => (
-                                          <li
-                                            key={idx}
-                                            className="flex items-start gap-2"
-                                          >
-                                            <span className="text-muted-foreground/60">
-                                              •
-                                            </span>
-                                            <span>{detail}</span>
-                                          </li>
-                                        )
-                                      )}
-                                    </ul>
-                                  )}
-                              </div>
-                            </div>
-                            <button
-                              onClick={() => setRefreshNotification(null)}
-                              className="flex-shrink-0 text-muted-foreground hover:text-foreground transition-colors"
-                              aria-label="Close notification"
-                            >
-                              <X className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+              <Button
+                onClick={handleRefreshStats}
+                disabled={refreshingStats}
+                variant="outline"
+                size="sm"
+                className="border-border"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 mr-2 ${
+                    refreshingStats ? "animate-spin" : ""
+                  }`}
+                />
+                {refreshingStats ? "Refreshing..." : "Refresh Stats"}
+              </Button>
             </div>
           </CardHeader>
           <CardContent className="pt-6">
