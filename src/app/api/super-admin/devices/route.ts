@@ -1,74 +1,26 @@
-import { NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { devices, locations } from "@/lib/db/schema";
-import { auth } from "@/lib/auth";
-import { eq, inArray } from "drizzle-orm";
+/**
+ * This route forwards to Elysia at /api/admin/super-admin/devices
+ * See: src/lib/elysia/routes/admin.ts
+ */
 
-// Optimize for Vercel serverless
-export const runtime = "nodejs";
-export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
+import { elysiaApp, modifyRequestForElysia } from "@/app/api/[[...slug]]/route";
 
-// GET - List all devices (super admin only), optionally filtered by vendor
+// Re-export handlers that forward to Elysia
 export async function GET(req: Request) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  if (session.user.role !== "super_admin") {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const { searchParams } = new URL(req.url);
-  const vendorId = searchParams.get("vendorId");
-
-  let allDevices;
-
-  if (vendorId) {
-    // Get all locations for this vendor first
-    const vendorLocations = await db.query.locations.findMany({
-      where: eq(locations.vendorId, parseInt(vendorId)),
-    });
-    const locationIds = vendorLocations.map((loc) => loc.id);
-
-    if (locationIds.length === 0) {
-      return NextResponse.json([]);
-    }
-
-    // Get devices for vendor locations
-    allDevices = await db.query.devices.findMany({
-      where: inArray(devices.locationId, locationIds),
-      with: {
-        location: {
-          with: {
-            vendor: {
-              columns: {
-                id: true,
-                name: true,
-                slug: true,
-              },
-            },
-          },
-        },
-      },
-    });
-  } else {
-    allDevices = await db.query.devices.findMany({
-      with: {
-        location: {
-          with: {
-            vendor: {
-              columns: {
-                id: true,
-                name: true,
-                slug: true,
-              },
-            },
-          },
-        },
-      },
-    });
-  }
-
-  return NextResponse.json(allDevices);
+  // Modify the request to map /api/super-admin/devices to /api/admin/super-admin/devices
+  const url = new URL(req.url);
+  url.pathname = url.pathname.replace("/super-admin/", "/admin/super-admin/");
+  const modifiedReq = new Request(url, {
+    method: req.method,
+    headers: req.headers,
+    body: req.body,
+    // @ts-ignore
+    signal: req.signal,
+    // @ts-ignore
+    redirect: req.redirect,
+  });
+  return elysiaApp.handle(modifyRequestForElysia(modifiedReq));
 }
+
+export const runtime = "nodejs";
+export const maxDuration = 20;

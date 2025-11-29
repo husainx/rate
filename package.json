@@ -22,10 +22,12 @@
     "db:drop": "drizzle-kit drop",
     "db:check": "drizzle-kit check",
     "db:up": "drizzle-kit up",
-    "postbuild": "npm run db:migrate:prod"
+    "postbuild": "bun run db:migrate:prod"
   },
   "dependencies": {
     "@auth/core": "^0.30.0",
+    "@elysiajs/cookie": "^0.8.0",
+    "@elysiajs/cors": "^1.4.0",
     "@lottiefiles/dotlottie-react": "^0.17.8",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-label": "^2.1.8",
@@ -42,6 +44,7 @@
     "drizzle-kit": "^0.31.7",
     "drizzle-orm": "^0.44.7",
     "drizzle-seed": "^0.3.1",
+    "elysia": "^1.4.16",
     "framer-motion": "^12.23.24",
     "html5-qrcode": "^2.3.8",
     "lottie-react": "^2.4.1",

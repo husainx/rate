@@ -123,10 +123,7 @@ export default function VendorAdminUsersPage() {
     if (status === "unauthenticated") {
       router.push("/admin/login");
     }
-    if (
-      status === "authenticated" &&
-      session?.user?.role !== "vendor_admin"
-    ) {
+    if (status === "authenticated" && session?.user?.role !== "vendor_admin") {
       router.push("/admin/analytics");
     }
   }, [session, status, router]);
@@ -144,9 +141,13 @@ export default function VendorAdminUsersPage() {
         const data = await res.json();
         setUsers(Array.isArray(data) ? data : []);
       } else {
-        const errorData = await res.json().catch(() => ({ error: "Unknown error" }));
+        const errorData = await res
+          .json()
+          .catch(() => ({ error: "Unknown error" }));
         console.error("Failed to fetch users:", errorData);
-        showError(`Failed to load users: ${errorData.error || "Unknown error"}`);
+        showError(
+          `Failed to load users: ${errorData.error || "Unknown error"}`
+        );
       }
     } catch (error) {
       console.error("Failed to fetch users:", error);
@@ -409,10 +410,7 @@ export default function VendorAdminUsersPage() {
       <PageHeader title="User Management" />
       <div className="px-6 py-6">
         <div className="flex justify-between items-center mb-6">
-          <p className="text-muted-foreground">
-            Manage users for your vendor. You can create, edit, and remove users
-            associated with your vendor.
-          </p>
+          <p className="text-muted-foreground"></p>
           <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
             <DialogTrigger asChild>
               <Button onClick={handleOpenCreateDialog}>
@@ -481,9 +479,7 @@ export default function VendorAdminUsersPage() {
                       variant="ghost"
                       size="icon"
                       className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
-                      onClick={() =>
-                        setShowCreatePassword(!showCreatePassword)
-                      }
+                      onClick={() => setShowCreatePassword(!showCreatePassword)}
                     >
                       {showCreatePassword ? (
                         <EyeOff className="h-4 w-4" />
@@ -758,10 +754,7 @@ export default function VendorAdminUsersPage() {
         </Dialog>
 
         {/* Password Update Dialog */}
-        <Dialog
-          open={passwordDialogOpen}
-          onOpenChange={setPasswordDialogOpen}
-        >
+        <Dialog open={passwordDialogOpen} onOpenChange={setPasswordDialogOpen}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Update Password</DialogTitle>
@@ -836,9 +829,7 @@ export default function VendorAdminUsersPage() {
                     variant="ghost"
                     size="icon"
                     className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
-                    onClick={() =>
-                      setShowConfirmPassword(!showConfirmPassword)
-                    }
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   >
                     {showConfirmPassword ? (
                       <EyeOff className="h-4 w-4" />
