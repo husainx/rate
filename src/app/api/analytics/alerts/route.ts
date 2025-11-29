@@ -18,6 +18,7 @@ export async function GET(req: Request) {
   const endDate = searchParams.get("endDate");
   const primaryLocationId = searchParams.get("primaryLocationId");
   const secondaryLocationId = searchParams.get("secondaryLocationId");
+  const deviceId = searchParams.get("deviceId");
   const limit = parseInt(searchParams.get("limit") || "50");
 
   // Get vendor ID
@@ -60,6 +61,11 @@ export async function GET(req: Request) {
     } else {
       return NextResponse.json({ alerts: [] });
     }
+  }
+
+  // Handle device filtering
+  if (deviceId) {
+    conditions.push(eq(ratings.deviceId, parseInt(deviceId)));
   }
 
   try {

@@ -35,6 +35,7 @@ export async function GET(req: Request) {
   const endDate = searchParams.get("endDate");
   const primaryLocationId = searchParams.get("primaryLocationId");
   const secondaryLocationId = searchParams.get("secondaryLocationId");
+  const deviceId = searchParams.get("deviceId");
 
   // Get vendor ID
   const { vendorId, error } = await getSelectedVendorId(session);
@@ -51,6 +52,7 @@ export async function GET(req: Request) {
   if (endDate) conditions.push(lte(feedbackDailyDeviceStats.day, endDate));
   if (primaryLocationId) conditions.push(eq(feedbackDailyDeviceStats.primaryLocationId, parseInt(primaryLocationId)));
   if (secondaryLocationId) conditions.push(eq(feedbackDailyDeviceStats.secondaryLocationId, parseInt(secondaryLocationId)));
+  if (deviceId) conditions.push(eq(feedbackDailyDeviceStats.deviceId, parseInt(deviceId)));
 
   const whereClause = and(...conditions);
 
@@ -60,6 +62,7 @@ export async function GET(req: Request) {
   if (endDateObj) hourlyConditions.push(lte(feedbackHourlyDeviceStats.hour, endDateObj));
   if (primaryLocationId) hourlyConditions.push(eq(feedbackHourlyDeviceStats.primaryLocationId, parseInt(primaryLocationId)));
   if (secondaryLocationId) hourlyConditions.push(eq(feedbackHourlyDeviceStats.secondaryLocationId, parseInt(secondaryLocationId)));
+  if (deviceId) hourlyConditions.push(eq(feedbackHourlyDeviceStats.deviceId, parseInt(deviceId)));
 
   try {
     // ========== PHASE 1: Parallel core queries ==========

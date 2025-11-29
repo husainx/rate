@@ -766,6 +766,15 @@ export default function RatingsPage() {
         title="Ratings"
         backHref="/admin/analytics"
         backLabel="Dashboard"
+        action={
+          <Button
+            onClick={handleOpenExportModal}
+            disabled={pagination.total === 0}
+          >
+            <Download className="h-4 w-4 mr-2" />
+            Export to CSV
+          </Button>
+        }
       />
       <div className="px-6 py-6">
         <Card className="mb-6 border border-border">
@@ -864,18 +873,6 @@ export default function RatingsPage() {
                   </div>
                 </>
               )}
-              <Separator />
-              <div className="flex items-center justify-end">
-                <Button
-                  onClick={handleOpenExportModal}
-                  disabled={pagination.total === 0}
-                  variant="outline"
-                  className="border-border"
-                >
-                  <Download className="h-4 w-4 mr-2" />
-                  Export to CSV
-                </Button>
-              </div>
             </div>
           </CardContent>
         </Card>
