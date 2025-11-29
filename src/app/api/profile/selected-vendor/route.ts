@@ -7,8 +7,17 @@ import { z } from "zod";
 import { cookies } from "next/headers";
 
 const updateSelectedVendorSchema = z.object({
-  vendorId: z.number(),
+  vendorId: z.number().int().positive(),
 });
+
+/**
+ * Safely parses a string to integer, returns null if invalid
+ */
+function safeParseInt(value: string | undefined | null): number | null {
+  if (!value) return null;
+  const parsed = parseInt(value, 10);
+  return Number.isNaN(parsed) || !Number.isFinite(parsed) ? null : parsed;
+}
 
 // POST - Update selected vendor (stores in cookie for JWT callback to read)
 export async function POST(req: Request) {
@@ -20,7 +29,7 @@ export async function POST(req: Request) {
   let body;
   try {
     body = await req.json();
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: "Invalid JSON in request body" }, { status: 400 });
   }
 
@@ -30,7 +39,12 @@ export async function POST(req: Request) {
   }
 
   const vendorId = parsed.data.vendorId;
-  const userId = parseInt(session.user.id);
+  const userId = safeParseInt(session.user.id);
+
+  if (!userId) {
+    return NextResponse.json({ error: "Invalid user session" }, { status: 401 });
+  }
+
   const isSuperAdmin = session.user.role === "super_admin";
   const isVendorAdmin = session.user.role === "vendor_admin";
   const isUser = session.user.role === "user";
@@ -57,7 +71,7 @@ export async function POST(req: Request) {
     });
 
     // Also check if user's primary vendorId matches
-    const userPrimaryVendorId = session.user.vendorId ? parseInt(session.user.vendorId) : null;
+    const userPrimaryVendorId = safeParseInt(session.user.vendorId);
     const hasAccess = userVendorAssociation !== undefined || userPrimaryVendorId === vendorId;
 
     if (!hasAccess) {
@@ -68,7 +82,7 @@ export async function POST(req: Request) {
     }
   } else {
     // Regular admin - can only select their own vendor
-    const userVendorId = session.user.vendorId ? parseInt(session.user.vendorId) : null;
+    const userVendorId = safeParseInt(session.user.vendorId);
     if (userVendorId !== vendorId) {
       return NextResponse.json(
         { error: "You can only select your own vendor" },
@@ -98,14 +112,14 @@ export async function GET() {
   }
 
   const cookieStore = await cookies();
-  const selectedVendorId = cookieStore.get("selectedVendorId")?.value;
+  const selectedVendorId = safeParseInt(cookieStore.get("selectedVendorId")?.value);
 
   if (!selectedVendorId) {
     // Return user's primary vendorId as fallback
     return NextResponse.json({
-      vendorId: session.user.vendorId ? parseInt(session.user.vendorId) : null,
+      vendorId: safeParseInt(session.user.vendorId),
     });
   }
 
-  return NextResponse.json({ vendorId: parseInt(selectedVendorId) });
+  return NextResponse.json({ vendorId: selectedVendorId });
 }

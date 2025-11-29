@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { deviceProfiles, vendors, userVendors } from "@/lib/db/schema";
+import { deviceProfiles, vendors } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { eq, and, inArray } from "drizzle-orm";
+import { getSelectedVendorId } from "@/lib/api/vendor-access";
 
 // Optimize for Vercel serverless
 export const runtime = "nodejs";
@@ -21,59 +22,6 @@ const updateDeviceProfileSchema = z.object({
   preRatingMessage: z.string().optional(),
   postRatingMessage: z.string().optional(),
 });
-
-// Helper function to get and validate selected vendor ID from session
-async function getSelectedVendorId(session: any): Promise<{ vendorId: number | null; error?: string }> {
-  const isSuperAdmin = session.user.role === "super_admin";
-  const isVendorAdmin = session.user.role === "vendor_admin";
-  const isUser = session.user.role === "user";
-  const userId = parseInt(session.user.id);
-
-  // Get selected vendor ID from session (set via JWT)
-  let selectedVendorId: number | null = null;
-
-  if (session.user.selectedVendorId) {
-    selectedVendorId = parseInt(session.user.selectedVendorId);
-  } else if (session.user.vendorId) {
-    // Fallback to primary vendorId if selectedVendorId is not set
-    selectedVendorId = parseInt(session.user.vendorId);
-  }
-
-  if (!selectedVendorId) {
-    return { vendorId: null, error: "No vendor selected. Please select a vendor first." };
-  }
-
-  // Verify user has access to the selected vendor
-  if (isSuperAdmin) {
-    // Super admin can access any vendor
-    return { vendorId: selectedVendorId };
-  } else if (isVendorAdmin || isUser) {
-    // Check if user has access to this vendor via userVendors junction table
-    const userVendorAssociation = await db.query.userVendors.findFirst({
-      where: and(
-        eq(userVendors.userId, userId),
-        eq(userVendors.vendorId, selectedVendorId)
-      ),
-    });
-
-    // Also check if user's primary vendorId matches
-    const userPrimaryVendorId = session.user.vendorId ? parseInt(session.user.vendorId) : null;
-    const hasAccess = userVendorAssociation !== undefined || userPrimaryVendorId === selectedVendorId;
-
-    if (!hasAccess) {
-      return { vendorId: null, error: "You do not have access to the selected vendor" };
-    }
-
-    return { vendorId: selectedVendorId };
-  } else {
-    // Regular admin - can only access their own vendor
-    const userVendorId = session.user.vendorId ? parseInt(session.user.vendorId) : null;
-    if (userVendorId !== selectedVendorId) {
-      return { vendorId: null, error: "You can only access your own vendor" };
-    }
-    return { vendorId: selectedVendorId };
-  }
-}
 
 // GET - List all device profiles (filtered by vendor)
 export async function GET(req: Request) {

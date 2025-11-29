@@ -60,11 +60,31 @@ export default function LocationTypesPage() {
 
     try {
       setLoading(true);
+      setError(""); // Clear any previous errors
       const res = await fetch("/api/location-types");
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({ error: "Failed to fetch location types" }));
+        const errorMessage = errorData.error || res.statusText || "Failed to fetch location types";
+        console.error("Failed to fetch location types:", errorMessage);
+        setError(errorMessage);
+        setTypes([]);
+        return;
+      }
+
       const data = await res.json();
-      setTypes(data);
+      // Ensure data is an array before setting it
+      if (Array.isArray(data)) {
+        setTypes(data);
+        setError(""); // Clear error on success
+      } else {
+        console.error("Invalid response format:", data);
+        setError("Invalid response from server");
+        setTypes([]);
+      }
     } catch (error) {
       console.error("Failed to fetch location types:", error);
+      setError(error instanceof Error ? error.message : "Failed to fetch location types");
       setTypes([]);
     } finally {
       setLoading(false);

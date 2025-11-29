@@ -3,47 +3,11 @@ import { db } from "@/lib/db";
 import { devices, locations } from "@/lib/db/schema";
 import { auth } from "@/lib/auth";
 import { eq, inArray } from "drizzle-orm";
+import { getSelectedVendorId } from "@/lib/api/vendor-access";
 
 // Optimize for Vercel serverless
 export const runtime = "nodejs";
 export const maxDuration = 20; // 20 seconds max (Vercel limit is 25s for Hobby, 60s for Pro)
-
-// Helper function to get and validate selected vendor ID from session
-async function getSelectedVendorId(session: any): Promise<{ vendorId: number | null; error?: string }> {
-  const isSuperAdmin = session.user.role === "super_admin";
-  const isVendorAdmin = session.user.role === "vendor_admin";
-  const isUser = session.user.role === "user";
-  const userId = parseInt(session.user.id);
-
-  // Get selected vendor ID from session (set via JWT)
-  let selectedVendorId: number | null = null;
-
-  if (session.user.selectedVendorId) {
-    selectedVendorId = parseInt(session.user.selectedVendorId);
-  } else if (session.user.vendorId) {
-    // Fallback to primary vendorId if selectedVendorId is not set
-    selectedVendorId = parseInt(session.user.vendorId);
-  }
-
-  if (!selectedVendorId) {
-    return { vendorId: null, error: "No vendor selected. Please select a vendor first." };
-  }
-
-  // Verify user has access to the selected vendor
-  if (isSuperAdmin) {
-    // Super admin can access any vendor
-    return { vendorId: selectedVendorId };
-  } else if (isVendorAdmin || isUser) {
-    // Vendor admin and users can only access their own vendor
-    if (session.user.vendorId && parseInt(session.user.vendorId) === selectedVendorId) {
-      return { vendorId: selectedVendorId };
-    } else {
-      return { vendorId: null, error: "Access denied to this vendor" };
-    }
-  } else {
-    return { vendorId: null, error: "Invalid user role" };
-  }
-}
 
 // GET - Actively check device heartbeat status (verifies recent activity)
 export async function GET(req: Request) {

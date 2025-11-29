@@ -94,42 +94,58 @@ export function VendorProvider({ children }: { children: React.ReactNode }) {
     ) {
       let vendorToSelect: Vendor | null = null;
 
-      // 1. Prioritize session's selectedVendorId
+      // 1. Prioritize session's selectedVendorId (but only if it's in the allowed vendors list)
       if (session?.user?.selectedVendorId) {
         const sessionVendorId = parseInt(session.user.selectedVendorId);
-        vendorToSelect = vendors.find((v) => v.id === sessionVendorId) || null;
-      }
-
-      // 2. If zustand has a vendor but it doesn't match session, use session
-      if (!vendorToSelect && selectedVendor) {
-        const sessionVendorId = session?.user?.selectedVendorId
-          ? parseInt(session.user.selectedVendorId)
-          : null;
-        if (sessionVendorId && selectedVendor.id !== sessionVendorId) {
-          vendorToSelect =
-            vendors.find((v) => v.id === sessionVendorId) || null;
+        const vendorFromSession = vendors.find((v) => v.id === sessionVendorId);
+        if (vendorFromSession) {
+          vendorToSelect = vendorFromSession;
+        } else {
+          console.warn(
+            `[VendorContext] Session has selectedVendorId ${sessionVendorId} but it's not in allowed vendors list. Ignoring.`
+          );
         }
       }
 
-      // 3. Fallback to localStorage (for backward compatibility)
+      // 2. If zustand has a vendor, check if it's still in the allowed vendors list
+      if (!vendorToSelect && selectedVendor) {
+        const vendorStillAllowed = vendors.find((v) => v.id === selectedVendor.id);
+        if (vendorStillAllowed) {
+          vendorToSelect = vendorStillAllowed;
+        } else {
+          console.warn(
+            `[VendorContext] Zustand has vendor ${selectedVendor.id} but it's not in allowed vendors list. Ignoring.`
+          );
+        }
+      }
+
+      // 3. Fallback to localStorage (for backward compatibility, but validate it's allowed)
       if (!vendorToSelect) {
         const savedVendorId = localStorage.getItem("selectedVendorId");
         if (savedVendorId) {
           const vendorId = parseInt(savedVendorId);
           if (!isNaN(vendorId)) {
-            vendorToSelect = vendors.find((v) => v.id === vendorId) || null;
+            const vendorFromLocalStorage = vendors.find((v) => v.id === vendorId);
+            if (vendorFromLocalStorage) {
+              vendorToSelect = vendorFromLocalStorage;
+            } else {
+              console.warn(
+                `[VendorContext] localStorage has vendorId ${vendorId} but it's not in allowed vendors list. Clearing.`
+              );
+              // Clear invalid vendor from localStorage
+              localStorage.removeItem("selectedVendorId");
+            }
           }
         }
       }
 
-      // 4. If still no vendor and zustand has one, keep it
-      if (!vendorToSelect && selectedVendor) {
-        vendorToSelect = selectedVendor;
-      }
-
-      // 5. Final fallback: use first vendor
-      if (!vendorToSelect) {
+      // 4. Final fallback: use first vendor from allowed vendors list
+      // This is safe because the vendors array is already filtered by the API
+      if (!vendorToSelect && vendors.length > 0) {
         vendorToSelect = vendors[0];
+        console.log(
+          `[VendorContext] No vendor selected, using first allowed vendor: ${vendorToSelect.name} (ID: ${vendorToSelect.id})`
+        );
       }
 
       if (vendorToSelect) {
