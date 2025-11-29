@@ -36,6 +36,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { isDeviceOnline } from "@/lib/utils";
+import { useNotification } from "@/components/providers/notification-context";
 
 interface Device {
   id: number;
@@ -51,6 +52,7 @@ interface Device {
 }
 
 export default function DevicesPage() {
+  const { showError, showSuccess } = useNotification();
   const { selectedVendor } = useVendor();
   const { data: session } = useSession();
   const [devices, setDevices] = useState<Device[]>([]);
@@ -189,18 +191,18 @@ export default function DevicesPage() {
       });
       if (res.ok) {
         const data = await res.json();
-        alert(
+        showSuccess(
           data.message ||
             "Device token reset. The device will exit kiosk mode immediately."
         );
         fetchDevices();
       } else {
         const data = await res.json();
-        alert(data.error || "Failed to reset device token");
+        showError(data.error || "Failed to reset device token");
       }
     } catch (error) {
       console.error("Failed to reset device token:", error);
-      alert("Failed to reset device token");
+      showError("Failed to reset device token");
     }
   };
 
@@ -276,7 +278,7 @@ export default function DevicesPage() {
     <AdminLayout>
       <PageHeader
         title="Devices"
-        backHref="/admin/dashboard"
+        backHref="/admin/analytics"
         backLabel="Dashboard"
         action={
           <div className="flex gap-2">

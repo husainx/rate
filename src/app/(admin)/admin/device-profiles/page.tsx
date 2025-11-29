@@ -256,7 +256,7 @@ export default function DeviceProfilesPage() {
     <AdminLayout>
       <PageHeader
         title="Device Profiles"
-        backHref="/admin/dashboard"
+        backHref="/admin/analytics"
         backLabel="Back to Dashboard"
         action={
           <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>

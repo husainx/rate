@@ -47,6 +47,7 @@ import {
   Copy,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useNotification } from "@/components/providers/notification-context";
 
 interface User {
   id: number;
@@ -73,6 +74,7 @@ interface User {
 export default function VendorAdminUsersPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
+  const { showError, showSuccess } = useNotification();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -125,7 +127,7 @@ export default function VendorAdminUsersPage() {
       status === "authenticated" &&
       session?.user?.role !== "vendor_admin"
     ) {
-      router.push("/admin/dashboard");
+      router.push("/admin/analytics");
     }
   }, [session, status, router]);
 
@@ -144,11 +146,11 @@ export default function VendorAdminUsersPage() {
       } else {
         const errorData = await res.json().catch(() => ({ error: "Unknown error" }));
         console.error("Failed to fetch users:", errorData);
-        alert(`Failed to load users: ${errorData.error || "Unknown error"}`);
+        showError(`Failed to load users: ${errorData.error || "Unknown error"}`);
       }
     } catch (error) {
       console.error("Failed to fetch users:", error);
-      alert(
+      showError(
         `Failed to load users: ${
           error instanceof Error ? error.message : "Unknown error"
         }`
@@ -216,7 +218,7 @@ export default function VendorAdminUsersPage() {
       if (res.ok) {
         handleCloseCreateDialog();
         fetchUsers();
-        alert("User created successfully");
+        showSuccess("User created successfully");
       } else {
         const error = await res.json();
         setCreateError(error.error || "Failed to create user");
@@ -270,7 +272,7 @@ export default function VendorAdminUsersPage() {
       if (res.ok) {
         handleCloseEditDialog();
         fetchUsers();
-        alert("User updated successfully");
+        showSuccess("User updated successfully");
       } else {
         const error = await res.json();
         setUpdateError(error.error || "Failed to update user");
@@ -336,7 +338,7 @@ export default function VendorAdminUsersPage() {
 
       if (res.ok) {
         handleClosePasswordDialog();
-        alert(`Password updated successfully for ${selectedUser.email}`);
+        showSuccess(`Password updated successfully for ${selectedUser.email}`);
       } else {
         const error = await res.json();
         setPasswordError(error.error || "Failed to update password");
@@ -374,14 +376,14 @@ export default function VendorAdminUsersPage() {
       if (res.ok) {
         handleCloseDeleteDialog();
         fetchUsers();
-        alert("User removed from vendor successfully");
+        showSuccess("User removed from vendor successfully");
       } else {
         const error = await res.json();
-        alert(error.error || "Failed to remove user");
+        showError(error.error || "Failed to remove user");
       }
     } catch (error) {
       console.error("Failed to remove user:", error);
-      alert("Failed to remove user");
+      showError("Failed to remove user");
     } finally {
       setDeletingUser(false);
     }

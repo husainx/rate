@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Building2, Upload, Loader2, Eye, EyeOff, Check } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import Image from "next/image";
+import { useNotification } from "@/components/providers/notification-context";
 
 interface Vendor {
   id: number;
@@ -26,6 +27,7 @@ interface Vendor {
 
 export default function SettingsPage() {
   const { data: session } = useSession();
+  const { showError, showSuccess } = useNotification();
   const [vendor, setVendor] = useState<Vendor | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -88,11 +90,11 @@ export default function SettingsPage() {
         );
       } else {
         const error = await res.json();
-        alert(error.error || "Failed to upload logo");
+        showError(error.error || "Failed to upload logo");
       }
     } catch (error) {
       console.error("Failed to upload logo:", error);
-      alert("Failed to upload logo");
+      showError("Failed to upload logo");
     } finally {
       setUploading(false);
       if (fileInputRef.current) {
@@ -129,11 +131,11 @@ export default function SettingsPage() {
         setTimeout(() => setPinUpdateSuccess(false), 3000);
       } else {
         const error = await res.json();
-        alert(error.error || "Failed to update PIN");
+        showError(error.error || "Failed to update PIN");
       }
     } catch (error) {
       console.error("Failed to update PIN:", error);
-      alert("Failed to update PIN");
+      showError("Failed to update PIN");
     } finally {
       setUpdatingPin(false);
     }

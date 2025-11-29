@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { User, Upload, Loader2, Moon, Sun, Monitor } from "lucide-react";
 import Image from "next/image";
+import { useNotification } from "@/components/providers/notification-context";
 
 interface ProfileData {
   id: number;
@@ -33,6 +34,7 @@ interface ProfileData {
 }
 
 export default function ProfilePage() {
+  const { showError } = useNotification();
   const { data: session } = useSession();
   const theme = useThemeStore((state) => state.theme);
   const setTheme = useThemeStore((state) => state.setTheme);
@@ -81,11 +83,11 @@ export default function ProfilePage() {
         setProfile(data);
       } else {
         const error = await res.json();
-        alert(error.error || "Failed to update name");
+        showError(error.error || "Failed to update name");
       }
     } catch (error) {
       console.error("Failed to update name:", error);
-      alert("Failed to update name");
+      showError("Failed to update name");
     } finally {
       setSaving(false);
     }
@@ -112,11 +114,11 @@ export default function ProfilePage() {
         );
       } else {
         const error = await res.json();
-        alert(error.error || "Failed to upload image");
+        showError(error.error || "Failed to upload image");
       }
     } catch (error) {
       console.error("Failed to upload image:", error);
-      alert("Failed to upload image");
+      showError("Failed to upload image");
     } finally {
       setUploading(false);
       if (fileInputRef.current) {
