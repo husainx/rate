@@ -1,4 +1,0 @@
-CREATE INDEX "feedback_daily_device_stats_vendor_primary_day_idx" ON "feedback_daily_device_stats" USING btree ("vendor_id","primary_location_id","day");--> statement-breakpoint
-CREATE INDEX "feedback_daily_device_stats_vendor_secondary_day_idx" ON "feedback_daily_device_stats" USING btree ("vendor_id","secondary_location_id","day");--> statement-breakpoint
-CREATE INDEX "feedback_hourly_device_stats_vendor_primary_hour_idx" ON "feedback_hourly_device_stats" USING btree ("vendor_id","primary_location_id","hour");--> statement-breakpoint
-CREATE INDEX "feedback_hourly_device_stats_vendor_secondary_hour_idx" ON "feedback_hourly_device_stats" USING btree ("vendor_id","secondary_location_id","hour");
