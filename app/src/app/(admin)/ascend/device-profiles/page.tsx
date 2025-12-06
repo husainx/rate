@@ -58,6 +58,7 @@ import { CSS } from "@dnd-kit/utilities";
 interface DeviceProfile {
   id: number;
   name: string;
+  primaryColor?: string | null;
   createdAt: string;
   questions?: RatingQuestion[] | null;
 }
@@ -472,9 +473,11 @@ export default function DeviceProfilesPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editData, setEditData] = useState({
     name: "",
+    primaryColor: "",
   });
   const [newData, setNewData] = useState({
     name: "",
+    primaryColor: "",
   });
   const [error, setError] = useState("");
   const [showAddDialog, setShowAddDialog] = useState(false);
@@ -589,6 +592,7 @@ export default function DeviceProfilesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: newData.name,
+          primaryColor: newData.primaryColor || null,
         }),
       });
 
@@ -611,6 +615,7 @@ export default function DeviceProfilesPage() {
 
       setNewData({
         name: "",
+        primaryColor: "",
       });
       setShowAddDialog(false);
       fetchProfiles();
@@ -631,6 +636,7 @@ export default function DeviceProfilesPage() {
         body: JSON.stringify({
           id,
           name: editData.name,
+          primaryColor: editData.primaryColor || null,
         }),
       });
 
@@ -652,7 +658,7 @@ export default function DeviceProfilesPage() {
       }
 
       setEditingId(null);
-      setEditData({ name: "" });
+      setEditData({ name: "", primaryColor: "" });
       fetchProfiles();
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred");
@@ -698,6 +704,7 @@ export default function DeviceProfilesPage() {
     setEditingId(profile.id);
     setEditData({
       name: profile.name,
+      primaryColor: profile.primaryColor || "",
     });
     setError("");
   };
@@ -706,6 +713,7 @@ export default function DeviceProfilesPage() {
     setEditingId(null);
     setEditData({
       name: "",
+      primaryColor: "",
     });
     setError("");
   };
@@ -873,6 +881,7 @@ export default function DeviceProfilesPage() {
                   setError("");
                   setNewData({
                     name: "",
+                    primaryColor: "",
                   });
                 }}
               >
@@ -901,6 +910,29 @@ export default function DeviceProfilesPage() {
                   />
                   <p className="text-xs text-muted-foreground">
                     After creating the profile, you can add questions using the "Manage Questions" button.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="newProfileColor">Primary Color (Optional)</Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="newProfileColor"
+                      type="color"
+                      value={newData.primaryColor || "#6D31F7"}
+                      onChange={(e) => setNewData({ ...newData, primaryColor: e.target.value })}
+                      className="w-16 h-10 cursor-pointer"
+                    />
+                    <Input
+                      type="text"
+                      value={newData.primaryColor || ""}
+                      onChange={(e) => setNewData({ ...newData, primaryColor: e.target.value })}
+                      placeholder="#6D31F7"
+                      pattern="^#[0-9A-Fa-f]{6}$"
+                      className="flex-1"
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    This color will be used as the primary color in the kiosk screen.
                   </p>
                 </div>
                 {error && (
@@ -972,16 +1004,44 @@ export default function DeviceProfilesPage() {
                       <TableRow key={profile.id} className="border-b border-border hover:bg-muted/50">
                         <TableCell className="font-medium">
                           {editingId === profile.id ? (
-                            <Input
-                              type="text"
-                              value={editData.name}
-                              onChange={(e) => setEditData({ ...editData, name: e.target.value })}
-                              maxLength={120}
-                              autoFocus
-                              className="max-w-xs"
-                            />
+                            <div className="space-y-2">
+                              <Input
+                                type="text"
+                                value={editData.name}
+                                onChange={(e) => setEditData({ ...editData, name: e.target.value })}
+                                maxLength={120}
+                                autoFocus
+                                className="max-w-xs"
+                                placeholder="Profile name"
+                              />
+                              <div className="flex items-center gap-2">
+                                <Input
+                                  type="color"
+                                  value={editData.primaryColor || "#6D31F7"}
+                                  onChange={(e) => setEditData({ ...editData, primaryColor: e.target.value })}
+                                  className="w-16 h-8 cursor-pointer"
+                                />
+                                <Input
+                                  type="text"
+                                  value={editData.primaryColor || ""}
+                                  onChange={(e) => setEditData({ ...editData, primaryColor: e.target.value })}
+                                  placeholder="#6D31F7"
+                                  className="max-w-xs"
+                                  pattern="^#[0-9A-Fa-f]{6}$"
+                                />
+                              </div>
+                            </div>
                           ) : (
-                            profile.name
+                            <div className="flex items-center gap-2">
+                              <span>{profile.name}</span>
+                              {profile.primaryColor && (
+                                <div
+                                  className="w-4 h-4 rounded border border-border"
+                                  style={{ backgroundColor: profile.primaryColor }}
+                                  title={`Primary color: ${profile.primaryColor}`}
+                                />
+                              )}
+                            </div>
                           )}
                         </TableCell>
                         <TableCell>

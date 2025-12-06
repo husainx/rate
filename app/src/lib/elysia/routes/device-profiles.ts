@@ -70,6 +70,7 @@ export const deviceProfilesRoutes = new Elysia({ prefix: "/device-profiles" })
         vendorId: selectedVendorId,
         name: body.name,
         emojiCollectionId: body.emojiCollectionId || null,
+        primaryColor: body.primaryColor || null,
       })
       .returning();
 
@@ -78,6 +79,7 @@ export const deviceProfilesRoutes = new Elysia({ prefix: "/device-profiles" })
     body: t.Object({
       name: t.String({ minLength: 1, maxLength: 120 }),
       emojiCollectionId: t.Optional(t.Number()),
+      primaryColor: t.Optional(t.String({ minLength: 7, maxLength: 7 })),
     }),
   })
   .put("/", async ({ session, body }) => {
@@ -105,6 +107,7 @@ export const deviceProfilesRoutes = new Elysia({ prefix: "/device-profiles" })
     };
     if (updates.name !== undefined) updateData.name = updates.name;
     if (updates.emojiCollectionId !== undefined) updateData.emojiCollectionId = updates.emojiCollectionId || null;
+    if (updates.primaryColor !== undefined) updateData.primaryColor = updates.primaryColor || null;
 
     const [updated] = await db
       .update(deviceProfiles)
@@ -118,6 +121,7 @@ export const deviceProfilesRoutes = new Elysia({ prefix: "/device-profiles" })
       id: t.Number(),
       name: t.Optional(t.String({ minLength: 1, maxLength: 120 })),
       emojiCollectionId: t.Optional(t.Number()),
+      primaryColor: t.Optional(t.String({ minLength: 7, maxLength: 7 })),
     }),
   })
   .delete("/", async ({ session, query }) => {

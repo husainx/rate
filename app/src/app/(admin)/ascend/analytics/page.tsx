@@ -1370,6 +1370,15 @@ export default function AnalyticsPage() {
           await fetchQuestionAnalytics();
         }
 
+        // Refresh hourly question analytics if on hourly tab
+        if (activeTab === "hourly") {
+          console.log(
+            "[Refresh Stats] Refreshing hourly question analytics..."
+          );
+          setHourlyQuestionAnalytics(null);
+          await fetchHourlyQuestionAnalytics();
+        }
+
         // Show success notification
         showSuccess("Successfully refreshed stats", [
           "Analytics data updated",

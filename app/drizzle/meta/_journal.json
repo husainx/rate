@@ -15,6 +15,20 @@
       "when": 1764740401025,
       "tag": "0001_talented_logan",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1764907948515,
+      "tag": "0002_sour_madame_masque",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1765000000000,
+      "tag": "0003_device_refresh_tokens",
+      "breakpoints": true
     }
   ]
 }

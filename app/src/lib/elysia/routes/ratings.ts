@@ -4,7 +4,7 @@ import { ratings, devices, locations, ratingAnswers, ratingQuestions } from "@/l
 import { eq, desc, gte, lte, and, count, inArray, asc } from "drizzle-orm";
 import { recordRatingEvent } from "@/lib/jobs/recordRatingEvent";
 import { getSelectedVendorId } from "@/lib/api/vendor-access";
-import { requireAuth } from "../app";
+import { requireAuth, errorResponse } from "../app";
 import { auth } from "@/lib/auth";
 
 export const ratingsRoutes = new Elysia({ prefix: "/ratings" })
@@ -20,7 +20,11 @@ export const ratingsRoutes = new Elysia({ prefix: "/ratings" })
     });
 
     if (!device) {
-      throw new Error("Unknown device");
+      return errorResponse("Unknown device", 401);
+    }
+
+    if (device.tokenExpiresAt && device.tokenExpiresAt.getTime() <= Date.now()) {
+      return errorResponse("Device token expired", 401);
     }
 
     const location = await db.query.locations.findFirst({
@@ -35,7 +39,33 @@ export const ratingsRoutes = new Elysia({ prefix: "/ratings" })
     const secondaryLocationId = device.locationId;
     const hasContact = !!(body.contact && body.contact.trim());
 
-    const createdAt = new Date();
+    // Use submittedAt from client if provided and valid, otherwise use server time
+    let createdAt = new Date();
+    if (body.submittedAt) {
+      try {
+        const clientTimestamp = new Date(body.submittedAt);
+        const now = new Date();
+        const maxFutureOffset = 5 * 60 * 1000; // 5 minutes in the future (clock drift tolerance)
+        const maxPastOffset = 30 * 24 * 60 * 60 * 1000; // 30 days in the past (reasonable limit)
+
+        // Validate timestamp: not too far in the future, not too far in the past
+        if (
+          clientTimestamp.getTime() <= now.getTime() + maxFutureOffset &&
+          clientTimestamp.getTime() >= now.getTime() - maxPastOffset
+        ) {
+          createdAt = clientTimestamp;
+        } else {
+          console.warn(
+            `[Ratings API] Invalid submittedAt timestamp: ${body.submittedAt}, using server time`
+          );
+        }
+      } catch (e) {
+        console.warn(
+          `[Ratings API] Failed to parse submittedAt: ${body.submittedAt}, using server time`,
+          e
+        );
+      }
+    }
 
     // Handle new format: answers array with questionId and answerValue
     let primaryScore: number | undefined = body.score;
@@ -161,6 +191,7 @@ export const ratingsRoutes = new Elysia({ prefix: "/ratings" })
       comment: t.Optional(t.String({ maxLength: 1000 })),
       customerName: t.Optional(t.String({ maxLength: 120 })),
       contact: t.Optional(t.String({ maxLength: 160 })),
+      submittedAt: t.Optional(t.String()), // ISO 8601 timestamp from client
       answers: t.Optional(
         t.Array(
           t.Object({

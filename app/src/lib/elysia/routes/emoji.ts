@@ -255,7 +255,7 @@ export const emojiRoutes = new Elysia({ prefix: "/emoji" })
       let orderParam: string | null;
       let file: File | null = null;
       let fileUrl: string | null = null;
-      let fileType: "lottie" | "png" | null = null;
+      let fileType: "lottie" | "png" | "gif" | null = null;
 
       if (contentType.includes("application/json")) {
         // Handle JSON request (selecting existing file)
@@ -306,7 +306,7 @@ export const emojiRoutes = new Elysia({ prefix: "/emoji" })
             collectionId,
             name,
             fileUrl: fileUrl as string,
-            fileType: fileType as "lottie" | "png",
+            fileType: fileType as "lottie" | "png" | "gif",
             order,
           })
           .returning();
@@ -334,22 +334,24 @@ export const emojiRoutes = new Elysia({ prefix: "/emoji" })
 
       // Validate file type
       const fileExtension = file.name.split(".").pop()?.toLowerCase() || "";
-      let detectedFileType: "lottie" | "png";
+      let detectedFileType: "lottie" | "png" | "gif";
 
       if (fileExtension === "lottie" || file.type === "application/json") {
         detectedFileType = "lottie";
+      } else if (fileExtension === "gif" || file.type === "image/gif") {
+        detectedFileType = "gif";
       } else if (
         fileExtension === "png" ||
         file.type === "image/png" ||
-        file.type.startsWith("image/")
+        (file.type.startsWith("image/") && fileExtension !== "gif")
       ) {
         detectedFileType = "png";
       } else {
-        throw new Error("File must be a Lottie (.lottie) or PNG (.png) file");
+        throw new Error("File must be a Lottie (.lottie), PNG (.png), or GIF (.gif) file");
       }
 
-      // Validate file size (max 10MB for lottie, 5MB for png)
-      const maxSize = detectedFileType === "lottie" ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+      // Validate file size (max 10MB for lottie, 5MB for png, 10MB for gif)
+      const maxSize = detectedFileType === "lottie" ? 10 * 1024 * 1024 : detectedFileType === "gif" ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
       if (file.size > maxSize) {
         throw new Error(`File size must be less than ${maxSize / 1024 / 1024}MB for ${detectedFileType} files`);
       }
@@ -387,7 +389,7 @@ export const emojiRoutes = new Elysia({ prefix: "/emoji" })
           collectionId,
           name,
           fileUrl: fileUrl as string,
-          fileType: fileType as "lottie" | "png",
+          fileType: fileType as "lottie" | "png" | "gif",
           order,
         })
         .returning();
@@ -481,7 +483,7 @@ export const emojiRoutes = new Elysia({ prefix: "/emoji" })
         path: string;
         url: string;
         name: string;
-        type: "lottie" | "png";
+        type: "lottie" | "png" | "gif";
         size?: number;
         modified?: Date;
       }> = [];
@@ -501,7 +503,7 @@ export const emojiRoutes = new Elysia({ prefix: "/emoji" })
             } else if (entry.isFile()) {
               // Check if it's an emoji file
               const ext = entry.name.split(".").pop()?.toLowerCase();
-              if (ext === "lottie" || ext === "png") {
+              if (ext === "lottie" || ext === "png" || ext === "gif") {
                 const stats = await stat(fullPath);
                 const url = `/uploads/emoji/${relativeFilePath}`;
 
@@ -509,7 +511,7 @@ export const emojiRoutes = new Elysia({ prefix: "/emoji" })
                   path: relativeFilePath,
                   url,
                   name: entry.name,
-                  type: ext === "lottie" ? "lottie" : "png",
+                  type: ext === "lottie" ? "lottie" : ext === "gif" ? "gif" : "png",
                   size: stats.size,
                   modified: stats.mtime,
                 });

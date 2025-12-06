@@ -1,0 +1,1 @@
+ALTER TABLE "device_profiles" ADD COLUMN "primary_color" varchar(7);

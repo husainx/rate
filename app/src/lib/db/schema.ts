@@ -64,6 +64,7 @@ export const deviceProfiles = pgTable("device_profiles", {
   postRatingMessage: text("post_rating_message"),
   // @ts-ignore - Forward reference to emojiCollections is handled by Drizzle at runtime
   emojiCollectionId: integer("emoji_collection_id").references(() => emojiCollections.id),
+  primaryColor: varchar("primary_color", { length: 7 }), // Hex color code (e.g., #FF5733)
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -79,6 +80,9 @@ export const devices = pgTable("devices", {
   pairingToken: uuid("pairing_token"), // Short-lived token encoded in QR
   pairingTokenExpiresAt: timestamp("pairing_token_expires_at"), // Expiration for pairing token
   token: uuid("token").defaultRandom().notNull(),
+  tokenExpiresAt: timestamp("token_expires_at"),
+  refreshToken: uuid("refresh_token"),
+  refreshTokenExpiresAt: timestamp("refresh_token_expires_at"),
   lastSeenAt: timestamp("last_seen_at"),
   pingRequestedAt: timestamp("ping_requested_at"), // Timestamp when admin requests ping
   exitRequestedAt: timestamp("exit_requested_at"), // Timestamp when admin requests device to exit kiosk
@@ -89,6 +93,7 @@ export const devices = pgTable("devices", {
   activeIdx: index("devices_active_idx").on(table.active),
   vendorLocationIdx: index("devices_vendor_location_idx").on(table.vendorId, table.locationId),
   tokenIdx: index("devices_token_idx").on(table.token),
+  refreshTokenIdx: index("devices_refresh_token_idx").on(table.refreshToken),
 }));
 
 export const ratings = pgTable("ratings", {

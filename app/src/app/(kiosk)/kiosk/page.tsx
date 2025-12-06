@@ -50,7 +50,7 @@ export default function KioskPage() {
     vendorLogoUrl: string | null;
     emojiPack: Record<
       number,
-      { fileUrl: string; fileType: "lottie" | "png" } | null
+      { fileUrl: string; fileType: "lottie" | "png" | "gif" } | null
     > | null;
     vendorId?: number;
     deviceProfileId?: number | null;
@@ -982,12 +982,12 @@ export default function KioskPage() {
               {/* Selected Emoji Animation or Success Animation */}
               <motion.div
                 key={ratingSubmitted ? "success" : `emoji-${clickedRating}`}
-                initial={{ opacity: 0, scale: 0.5 }}
+                initial={{ opacity: 0, scale: 0.3 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{
-                  delay: ratingSubmitted ? 0 : 0.3,
-                  duration: 0.6,
-                  ease: "easeOut",
+                  delay: ratingSubmitted ? 0 : 0.2,
+                  duration: 0.8,
+                  ease: [0.34, 1.56, 0.64, 1], // Custom easing for bounce effect
                 }}
                 className="w-48 h-48 sm:w-64 sm:h-64 md:w-72 md:h-72 flex items-center justify-center relative flex-shrink-0"
               >
@@ -1001,23 +1001,40 @@ export default function KioskPage() {
                   />
                 ) : clickedRating !== null &&
                   deviceProfile?.emojiPack?.[clickedRating] ? (
-                  // Show selected emoji before submission
-                  deviceProfile.emojiPack[clickedRating].fileType ===
-                  "lottie" ? (
-                    <LottieAnimation
-                      src={deviceProfile.emojiPack[clickedRating].fileUrl}
-                      className="w-full h-full"
-                      loop={true}
-                      autoplay={true}
-                    />
-                  ) : (
-                    <Image
-                      src={deviceProfile.emojiPack[clickedRating].fileUrl}
-                      alt={`Rating ${clickedRating}`}
-                      fill
-                      className="object-contain"
-                    />
-                  )
+                  // Show selected emoji before submission with scale-in animation
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.3 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{
+                      delay: 0.3,
+                      duration: 0.8,
+                      ease: [0.34, 1.56, 0.64, 1],
+                    }}
+                    className="w-full h-full"
+                  >
+                    {deviceProfile.emojiPack[clickedRating].fileType ===
+                    "lottie" ? (
+                      <LottieAnimation
+                        src={deviceProfile.emojiPack[clickedRating].fileUrl}
+                        className="w-full h-full"
+                        loop={true}
+                        autoplay={true}
+                      />
+                    ) : deviceProfile.emojiPack[clickedRating].fileType === "gif" ? (
+                      <img
+                        src={deviceProfile.emojiPack[clickedRating].fileUrl}
+                        alt={`Rating ${clickedRating}`}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <Image
+                        src={deviceProfile.emojiPack[clickedRating].fileUrl}
+                        alt={`Rating ${clickedRating}`}
+                        fill
+                        className="object-contain"
+                      />
+                    )}
+                  </motion.div>
                 ) : (
                   // Default emoji
                   <LottieAnimation
@@ -1178,6 +1195,12 @@ export default function KioskPage() {
                                       className="w-full h-full"
                                       loop={false}
                                       autoplay={true}
+                                    />
+                                  ) : hasEmojiPack && emoji.fileType === "gif" ? (
+                                    <img
+                                      src={emoji.fileUrl}
+                                      alt={`Rating ${num}`}
+                                      className="w-full h-full object-contain"
                                     />
                                   ) : hasEmojiPack && emoji.fileType === "png" ? (
                                     <Image

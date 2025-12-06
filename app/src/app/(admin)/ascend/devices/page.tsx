@@ -47,7 +47,10 @@ import {
   Copy,
   Check,
   RefreshCw,
+  Smartphone,
+  Globe,
 } from "lucide-react";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { isDeviceOnline } from "@/lib/utils";
 import { useNotification } from "@/components/providers/notification-context";
 
@@ -94,7 +97,23 @@ export default function DevicesPage() {
     deviceId: number;
     qrCode: string;
     pin: string;
+    pairingToken?: string;
   } | null>(null);
+  const [androidQrData, setAndroidQrData] = useState<{
+    deviceId: number;
+    qrCode: string;
+    androidEnterpriseQR: string;
+    pin: string;
+    pairingToken: string;
+    deepLink: string;
+    deviceOwnerCommand: string;
+    instructions: {
+      inApp: string;
+      setupWizard: string;
+      manual: string;
+    };
+  } | null>(null);
+  const [qrType, setQrType] = useState<"web" | "android">("web");
   const [copiedDeviceId, setCopiedDeviceId] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const lastFetchedVendorRef = useRef<number | null>(null);
@@ -243,6 +262,7 @@ export default function DevicesPage() {
 
   const handleGenerateQR = async (deviceId: number) => {
     setGeneratingQR(deviceId);
+    setQrType("web");
     try {
       const res = await fetch("/api/devices/generate-qr", {
         method: "POST",
@@ -254,9 +274,39 @@ export default function DevicesPage() {
         deviceId,
         qrCode: data.qrCode,
         pin: data.pairingPin,
+        pairingToken: data.pairingToken,
       });
+      setAndroidQrData(null);
     } catch (error) {
       console.error("Failed to generate QR:", error);
+    } finally {
+      setGeneratingQR(null);
+    }
+  };
+
+  const handleGenerateAndroidQR = async (deviceId: number) => {
+    setGeneratingQR(deviceId);
+    setQrType("android");
+    try {
+      const res = await fetch("/api/devices/generate-android-qr", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId }),
+      });
+      const data = await res.json();
+      setAndroidQrData({
+        deviceId,
+        qrCode: data.qrCode,
+        androidEnterpriseQR: data.androidEnterpriseQR,
+        pin: data.pairingPin,
+        pairingToken: data.pairingToken,
+        deepLink: data.deepLink,
+        deviceOwnerCommand: data.deviceOwnerCommand,
+        instructions: data.instructions,
+      });
+      setQrData(null);
+    } catch (error) {
+      console.error("Failed to generate Android QR:", error);
     } finally {
       setGeneratingQR(null);
     }
@@ -513,12 +563,15 @@ export default function DevicesPage() {
         }
       />
       <div className="px-6 py-6">
-        <Dialog open={!!qrData} onOpenChange={() => setQrData(null)}>
-          <DialogContent>
+        <Dialog open={!!qrData || !!androidQrData} onOpenChange={() => {
+          setQrData(null);
+          setAndroidQrData(null);
+        }}>
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>QR Code & PIN for Device</DialogTitle>
               <DialogDescription>
-                Scan QR code and enter PIN on device setup page
+                {qrData ? "Scan QR code and enter PIN on device setup page" : "Android kiosk provisioning with device owner rights"}
               </DialogDescription>
             </DialogHeader>
             {qrData && (
@@ -559,6 +612,114 @@ export default function DevicesPage() {
                   </div>
                 </div>
               </div>
+            )}
+            {androidQrData && (
+              <Tabs value={qrType} onValueChange={(v) => setQrType(v as "web" | "android")}>
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="android">In-App QR</TabsTrigger>
+                  <TabsTrigger value="setup">Setup Wizard QR</TabsTrigger>
+                </TabsList>
+                <TabsContent value="android" className="space-y-4">
+                  <div className="flex gap-6 items-start">
+                    <div>
+                      <img
+                        src={androidQrData.qrCode}
+                        alt="Android QR Code"
+                        className="w-48 h-48 border border-border rounded"
+                      />
+                    </div>
+                    <div className="space-y-4 flex-1">
+                      <div>
+                        <p className="text-sm text-muted-foreground mb-2">
+                          Device ID:
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="text-2xl font-mono font-bold">
+                            {androidQrData.deviceId}
+                          </p>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleCopyDeviceId(androidQrData.deviceId)}
+                            className="h-9 w-9 p-0"
+                          >
+                            {copiedDeviceId ? (
+                              <Check className="h-4 w-4 text-green-600" />
+                            ) : (
+                              <Copy className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground mb-2">PIN:</p>
+                        <p className="text-2xl font-mono font-bold">{androidQrData.pin}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground mb-2">Deep Link:</p>
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-mono break-all">{androidQrData.deepLink}</p>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigator.clipboard.writeText(androidQrData.deepLink)}
+                            className="h-9 w-9 p-0"
+                          >
+                            <Copy className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded-md p-3">
+                        <p className="text-sm text-blue-900 dark:text-blue-100">
+                          {androidQrData.instructions.inApp}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </TabsContent>
+                <TabsContent value="setup" className="space-y-4">
+                  <div className="flex gap-6 items-start">
+                    <div>
+                      <img
+                        src={androidQrData.androidEnterpriseQR}
+                        alt="Android Enterprise QR Code"
+                        className="w-48 h-48 border border-border rounded"
+                      />
+                    </div>
+                    <div className="space-y-4 flex-1">
+                      <div className="bg-yellow-50 dark:bg-yellow-950 border border-yellow-200 dark:border-yellow-800 rounded-md p-3">
+                        <p className="text-sm text-yellow-900 dark:text-yellow-100 font-semibold mb-2">
+                          Setup Wizard QR Code
+                        </p>
+                        <p className="text-sm text-yellow-800 dark:text-yellow-200">
+                          {androidQrData.instructions.setupWizard}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground mb-2">Device Owner Command (Alternative):</p>
+                        <div className="flex items-center gap-2">
+                          <code className="text-xs bg-muted px-2 py-1 rounded flex-1">
+                            {androidQrData.deviceOwnerCommand}
+                          </code>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigator.clipboard.writeText(androidQrData.deviceOwnerCommand)}
+                            className="h-9 w-9 p-0"
+                          >
+                            <Copy className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="bg-muted rounded-md p-3">
+                        <p className="text-sm text-muted-foreground">
+                          {androidQrData.instructions.manual}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </TabsContent>
+              </Tabs>
             )}
           </DialogContent>
         </Dialog>
@@ -685,18 +846,34 @@ export default function DevicesPage() {
                                 Edit
                               </Link>
                             </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleGenerateQR(device.id)}
-                              disabled={generatingQR === device.id}
-                              className="border-border"
-                            >
-                              <QrCode className="h-4 w-4 mr-2" />
-                              {generatingQR === device.id
-                                ? "Generating..."
-                                : "QR Code"}
-                            </Button>
+                            <div className="flex gap-1">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleGenerateQR(device.id)}
+                                disabled={generatingQR === device.id}
+                                className="border-border"
+                                title="Generate QR for Web Devices"
+                              >
+                                <Globe className="h-4 w-4 mr-1" />
+                                {generatingQR === device.id
+                                  ? "Generating..."
+                                  : "Web QR"}
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleGenerateAndroidQR(device.id)}
+                                disabled={generatingQR === device.id}
+                                className="border-border"
+                                title="Generate QR for Android Kiosk with Device Owner"
+                              >
+                                <Smartphone className="h-4 w-4 mr-1" />
+                                {generatingQR === device.id
+                                  ? "Generating..."
+                                  : "Android QR"}
+                              </Button>
+                            </div>
                             <Button
                               variant="outline"
                               size="sm"
