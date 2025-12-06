@@ -1,1 +1,0 @@
-ALTER TABLE "devices" ADD COLUMN "exit_requested_at" timestamp;

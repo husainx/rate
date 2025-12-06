@@ -1,1 +1,0 @@
-ALTER TABLE "user_vendors" ADD COLUMN "role" varchar(20);

@@ -1,0 +1,30 @@
+# Separate git repositories - these have their own .git folders
+rate_app/
+app/
+setup_engine/
+kiosk_setup/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+*.apk
+*.aab
+*.ipa
+*.dmg
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+*.temp
+*~
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-*

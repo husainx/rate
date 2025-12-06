@@ -1,1 +1,0 @@
-ALTER TABLE "user_vendors" ADD CONSTRAINT "user_vendors_user_id_vendor_id_unique" UNIQUE("user_id","vendor_id");
